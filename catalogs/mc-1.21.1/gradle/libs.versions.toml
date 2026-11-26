@@ -15,7 +15,7 @@ modmenu = "11.0.3"
 c2me-fabric = "0.4.0-alpha.0.19+1.21.1"
 
 # NeoForge
-neoforge = "21.1.62"
+neoforge = "21.1.268"
 c2me-neoforge = "null"
 
 # Forge
@@ -28,7 +28,7 @@ gson = "2.10.1"
 forge-config-api-port = "21.1.6"
 
 # Amber
-amber = "11.7.0+1.21.1"
+amber = "11.7.1+1.21.1"
 
 # Konfig
 konfig = "0.10.3+1.21.1"
@@ -48,6 +48,10 @@ mixin-plugin = "0.7-SNAPSHOT"
 
 # Open Parties and Claims
 opac = "0.33.0"
+
+# Patchouli
+patchouli-fabric = "XIjNwQkI"
+patchouli-neoforge = "BIogJv2D"
 
 [libraries]
 # Core Dependencies
@@ -118,6 +122,9 @@ opac-fcap-fabric = { group = "maven.modrinth", name = "forge-config-api-port", v
 opac-forge = { group = "xaero.pac", name = "open-parties-and-claims-forge-1.21.1", version = "0.33.0" }
 opac-fcap-forge = { group = "maven.modrinth", name = "forge-config-api-port", version = "uz2Elwpw" }
 opac-neoforge = { group = "xaero.pac", name = "open-parties-and-claims-neoforge-1.21.1", version = "0.33.0" }
+# Patchouli
+patchouli-fabric = { group = "maven.modrinth", name = "patchouli", version.ref = "patchouli-fabric" }
+patchouli-neoforge = { group = "maven.modrinth", name = "patchouli", version.ref = "patchouli-neoforge" }
 
 [plugins]
 fabric-loom = { id = "fabric-loom", version.ref = "fabric-loom-plugin" }
