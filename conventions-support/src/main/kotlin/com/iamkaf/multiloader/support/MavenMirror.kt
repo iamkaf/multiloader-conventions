@@ -17,15 +17,8 @@ object MavenMirror {
     const val TOKEN_VARIABLE = "MINECRAFT_BUILD_CACHE_TOKEN"
     private const val MIRROR_HOST = "minecraft-build-cache.iamkaf.workers.dev"
 
-    // Kaf Maven is already served from Cloudflare. Maven Central refuses requests from the mirror, and the
-    // plugin portal redirects Central's artifacts there.
-    private val DIRECT_HOSTS = setOf(
-        MIRROR_HOST,
-        "maven.kaf.sh",
-        "repo.maven.apache.org",
-        "repo1.maven.org",
-        "plugins.gradle.org",
-    )
+    // Kaf Maven is already served from Cloudflare, and routing it would delay fresh catalog snapshots.
+    private val DIRECT_HOSTS = setOf(MIRROR_HOST, "maven.kaf.sh")
 
     fun token(): String? = System.getenv(TOKEN_VARIABLE)?.takeIf(String::isNotBlank)
 

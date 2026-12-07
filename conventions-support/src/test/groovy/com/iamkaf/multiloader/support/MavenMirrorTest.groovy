@@ -26,7 +26,7 @@ class MavenMirrorTest extends Specification {
         }
     }
 
-    def "leaves Kaf Maven, Maven Central, the plugin portal, and local repositories alone"() {
+    def "routes Maven Central and the plugin portal but leaves Kaf Maven and local repositories alone"() {
         given:
         def project = ProjectBuilder.builder().build()
         def repositories = project.repositories
@@ -34,13 +34,18 @@ class MavenMirrorTest extends Specification {
         repositories.mavenCentral()
         repositories.gradlePluginPortal()
         repositories.maven { name = 'Kaf Maven'; url = 'https://maven.kaf.sh' }
-        def before = repositories.collect { it.url.toString() }
+        def local = repositories.getByName('MavenLocal').url.toString()
 
         when:
         MavenMirror.INSTANCE.route(repositories, 'token')
 
         then:
-        repositories.collect { it.url.toString() } == before
+        repositories.collect { it.url.toString() } == [
+            local,
+            'https://minecraft-build-cache.iamkaf.workers.dev/maven/repo.maven.apache.org/maven2',
+            'https://minecraft-build-cache.iamkaf.workers.dev/maven/plugins.gradle.org/m2',
+            'https://maven.kaf.sh',
+        ]
     }
 
     def "keeps upstream repositories only for projects whose ForgeGradle hands them to Mavenizer"() {
