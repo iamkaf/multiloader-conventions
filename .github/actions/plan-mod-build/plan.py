@@ -10,7 +10,8 @@ import subprocess
 LOADERS = ("fabric", "forge", "neoforge")
 # Older lines that break differently from the newest one.
 CANARY_VERSIONS = ("1.20.1", "1.18.2")
-VERSION_PATH = re.compile(r"^(?:(?:common|fabric|forge|neoforge)/)?versions/([^/]+)/")
+# Any versions/<version>/ directory, so a build planned from a subdirectory also sees overlays of builds beside it.
+VERSION_PATH = re.compile(r"(?:^|/)versions/([^/]+)/")
 
 
 def changed_files(root, event, base_ref="", before_sha=""):
@@ -45,15 +46,11 @@ def selected_versions(versions, changes, ignore_teakit_tests=False):
             or (ignore_teakit_tests and path.startswith("test/teakit/"))
         ):
             continue
-        version_path = VERSION_PATH.match(path)
-        if version_path:
-            version = version_path.group(1)
-            # A removed version can change the shared project graph.
-            if version not in versions:
-                return sorted(versions)
-            selected.add(version)
-        else:
+        version_path = VERSION_PATH.search(path)
+        # Anything else, including a removed version, can change the shared project graph.
+        if not version_path or version_path.group(1) not in versions:
             return sorted(versions)
+        selected.add(version_path.group(1))
     return sorted(selected)
 
 
@@ -155,13 +152,17 @@ def plan_teakit(root, changes, runner="none", loaders="fabric"):
 
 
 def main():
-    root = Path.cwd()
-    changes = changed_files(root, os.environ["EVENT_NAME"], os.environ.get("BASE_REF", ""), os.environ.get("BEFORE_SHA", ""))
+    # The build to plan, relative to the repository root: its versions/ and loader build files.
+    root = Path(os.environ.get("PLAN_ROOT") or ".")
+    changes = changed_files(Path.cwd(), os.environ["EVENT_NAME"], os.environ.get("BASE_REF", ""), os.environ.get("BEFORE_SHA", ""))
     horizontal = os.environ.get("HORIZONTAL_JARS", "false")
     if horizontal not in ("true", "false"):
         raise ValueError("horizontal-jars must be true or false")
     teakit_runner = os.environ.get("TEAKIT_RUNNER", "none")
     jobs = plan_builds(root, changes, os.environ.get("COMMON_TASK", "compileJava"), horizontal == "true", teakit_runner)
+    if root != Path("."):
+        for job in jobs:
+            job["artifacts"] = "\n".join(f"{root}/{line}" for line in job["artifacts"].splitlines())
     canary, rest = split_canary(jobs)
     teakit = plan_teakit(root, changes, teakit_runner, os.environ.get("TEAKIT_LOADERS", "fabric"))
     with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
