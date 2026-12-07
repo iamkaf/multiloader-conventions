@@ -1,3 +1,5 @@
+import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -37,6 +39,18 @@ class BuildPlanTest(unittest.TestCase):
             with self.subTest(path=path):
                 jobs = plan_builds(self.root, [path])
                 self.assertEqual(["26.2"], [j["name"] for j in jobs])
+
+    def test_overlays_of_builds_beside_a_subdirectory_build_select_their_version(self):
+        # A build planned from mod/ beside a player driver that has the same versions.
+        for path in ("mod/fabric/versions/26.2/src/main/java/Example.java",
+                     "playerdriver/forge/versions/26.2/src/main/java/Example.java"):
+            with self.subTest(path=path):
+                self.assertEqual(["26.2"], [j["name"] for j in plan_builds(self.root, [path])])
+
+    def test_a_versions_directory_that_is_not_a_planned_version_selects_everything(self):
+        for path in ("docs/versions/x/notes.txt", "playerdriver/versions/1.20.1/gradle.properties"):
+            with self.subTest(path=path):
+                self.assertEqual(["1.21.11", "26.2"], [j["name"] for j in plan_builds(self.root, [path])])
 
     def test_docs_only_and_empty_diffs_need_no_runners(self):
         for changes in ([], ["README.md", ".github/ISSUE_TEMPLATE/bug.yml"], ["versions/26.2/README.md"]):
@@ -143,6 +157,30 @@ class BuildPlanTest(unittest.TestCase):
             self.assertIn("versions/26.2/gradle.properties", changes)
             self.assertIn("versions/26.3/gradle.properties", changes)
         self.assertIsNone(changed_files(self.root, "workflow_dispatch"))
+
+    def test_root_plans_a_build_in_a_subdirectory(self):
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True, text=True).stdout.strip()
+        paths = [*self.root.iterdir()]
+        (self.root / "mod").mkdir()
+        for path in paths:
+            path.rename(self.root / "mod" / path.name)
+        git("init", "-b", "main")
+        git("add", ".")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "Create fixture")
+        before = git("rev-parse", "HEAD")
+        self.write("mod/fabric/versions/26.2/src/main/java/Example.java", "")
+        git("add", ".")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "Change 26.2")
+        output = self.root / "output"
+        subprocess.run(["python3", str(Path(__file__).with_name("plan.py"))], cwd=self.root, check=True, capture_output=True,
+                       env={"PATH": os.environ["PATH"], "GITHUB_OUTPUT": str(output), "PLAN_ROOT": "mod",
+                            "EVENT_NAME": "push", "BEFORE_SHA": before})
+        plans = dict(line.split("=", 1) for line in output.read_text().splitlines())
+        jobs = json.loads(plans["canary"]) + json.loads(plans["rest"])
+        self.assertEqual(["26.2"], [job["name"] for job in jobs])
+        self.assertEqual(["mod/fabric/versions/26.2/build/libs/*.jar", "mod/neoforge/versions/26.2/build/libs/*.jar"],
+                         jobs[0]["artifacts"].splitlines())
 
     def runtime_fixture(self):
         self.write("test/teakit/backpack.test.ts", "")

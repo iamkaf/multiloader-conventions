@@ -13,6 +13,9 @@ inputs:
   teakit-loaders:
     description: Comma-separated loaders to test on the latest configured version.
     default: fabric
+  root:
+    description: Directory of the build to plan, relative to the repository root.
+    default: .
 outputs:
   canary:
     description: Selected build jobs that run first, as a JSON array.
@@ -36,4 +39,5 @@ runs:
         EVENT_NAME: ${{ github.event_name }}
         BASE_REF: ${{ github.base_ref }}
         BEFORE_SHA: ${{ github.event.before }}
+        PLAN_ROOT: ${{ inputs.root }}
       run: python3 "$GITHUB_ACTION_PATH/plan.py"
