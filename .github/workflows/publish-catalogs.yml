@@ -184,9 +184,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for project in $PROJECTS; do
-            case "$project" in mc-*) ;; *) continue ;; esac
-            echo "::group::$project"
-            ./gradlew -p catalogs/warm --no-daemon --stacktrace "-Pcatalog=$project" warmBuildCache
-            echo "::endgroup::"
-          done
+          catalogs=$(printf '%s\n' $PROJECTS | grep '^mc-' | tr '\n' ' ' || true)
+          if [ -z "$catalogs" ]; then
+            exit 0
+          fi
+          # One Gradle build resolves the catalogs in parallel; --continue reports every catalog that failed.
+          ./gradlew -p catalogs/warm --no-daemon --continue --stacktrace "-Pcatalogs=$catalogs" warmBuildCache
