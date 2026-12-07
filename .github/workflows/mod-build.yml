@@ -62,6 +62,10 @@ jobs:
     if: needs.detect-changes.outputs.canary != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # The build cache trades GitHub's OIDC token for its own, so callers grant id-token: write.
+    permissions:
+      contents: read
+      id-token: write
     strategy:
       fail-fast: false
       max-parallel: ${{ inputs.max-parallel }}
@@ -77,6 +81,9 @@ jobs:
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
           gradle-home-cache-strict-match: ${{ inputs.strict-gradle-cache }}
+
+      - name: Use the build cache
+        uses: iamkaf/multiloader-conventions/.github/actions/use-build-cache@4e9334774871cc2621aa329873455b72dd28ffab
 
       - name: Refresh cached dependency metadata
         shell: bash
@@ -162,6 +169,10 @@ jobs:
     if: needs.detect-changes.outputs.rest != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # The build cache trades GitHub's OIDC token for its own, so callers grant id-token: write.
+    permissions:
+      contents: read
+      id-token: write
     strategy:
       fail-fast: false
       max-parallel: ${{ inputs.max-parallel }}
