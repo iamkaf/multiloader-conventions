@@ -3,7 +3,7 @@ import subprocess
 import tempfile
 import unittest
 
-from plan import changed_files, plan_builds, plan_teakit, version_key
+from plan import changed_files, plan_builds, plan_teakit, split_canary, version_key
 
 
 class BuildPlanTest(unittest.TestCase):
@@ -113,6 +113,30 @@ class BuildPlanTest(unittest.TestCase):
         self.assertTrue(all(j["common"] == "none" for j in jobs))
         with self.assertRaises(ValueError):
             plan_builds(self.root, None, common_task="unknown")
+
+    def test_canary_runs_each_loaders_newest_version_and_older_canary_lines_first(self):
+        self.version("1.18.2", "fabric,forge", 17)
+        self.version("1.19.2", "fabric,forge", 17)
+        self.version("1.20.1", "fabric,forge,neoforge", 17)
+        canary, rest = split_canary(plan_builds(self.root, None))
+        self.assertEqual(
+            ["1.18.2-fabric", "1.18.2-forge", "1.20.1-fabric", "1.20.1-forge", "1.20.1-neoforge",
+             "1.21.11-forge", "26.2-fabric", "26.2-neoforge"],
+            [job["name"] for job in canary],
+        )
+        self.assertEqual(["1.19.2-fabric", "1.19.2-forge", "1.21.11-fabric", "1.21.11-neoforge"], [job["name"] for job in rest])
+
+    def test_canary_comes_from_the_selected_builds(self):
+        canary, rest = split_canary(plan_builds(self.root, ["versions/1.21.11/gradle.properties"]))
+        self.assertEqual(["1.21.11-fabric", "1.21.11-forge", "1.21.11-neoforge"], [job["name"] for job in canary])
+        self.assertEqual([], rest)
+        self.assertEqual(([], []), split_canary([]))
+
+    def test_horizontal_canary_keeps_jobs_holding_a_loaders_newest_version(self):
+        self.version("1.20.6", "fabric,forge", 21)
+        canary, rest = split_canary(plan_builds(self.root, None, horizontal_jars=True))
+        self.assertEqual(["1.21.11", "26.2"], [job["name"] for job in canary])
+        self.assertEqual(["1.20.6"], [job["name"] for job in rest])
 
     def test_git_diff_keeps_both_sides_of_a_version_rename(self):
         def git(*args):

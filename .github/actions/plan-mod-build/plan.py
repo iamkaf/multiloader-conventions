@@ -8,6 +8,8 @@ import subprocess
 
 
 LOADERS = ("fabric", "forge", "neoforge")
+# Older lines that break differently from the newest one.
+CANARY_VERSIONS = ("1.20.1", "1.18.2")
 VERSION_PATH = re.compile(r"^(?:(?:common|fabric|forge|neoforge)/)?versions/([^/]+)/")
 
 
@@ -112,6 +114,21 @@ def version_key(version):
     return tuple(map(int, numbers.split("."))), {"pre": 0, "rc": 1, None: 2}[stage], int(revision or 0)
 
 
+def split_canary(jobs):
+    """Run each loader's newest version and the older canary lines before the rest."""
+    loaders = {loader for job in jobs for loader in job["loaders"].split(",")}
+    latest = {
+        loader: max((job["version"] for job in jobs if loader in job["loaders"].split(",")), key=version_key)
+        for loader in loaders
+    }
+    canary = [
+        job for job in jobs
+        if job["version"] in CANARY_VERSIONS
+        or any(latest[loader] == job["version"] for loader in job["loaders"].split(","))
+    ]
+    return canary, [job for job in jobs if job not in canary]
+
+
 def plan_teakit(root, changes, runner="none", loaders="fabric"):
     if runner not in ("none", "gradle", "wrapper"):
         raise ValueError("teakit-runner must be none, gradle, or wrapper")
@@ -145,11 +162,17 @@ def main():
         raise ValueError("horizontal-jars must be true or false")
     teakit_runner = os.environ.get("TEAKIT_RUNNER", "none")
     jobs = plan_builds(root, changes, os.environ.get("COMMON_TASK", "compileJava"), horizontal == "true", teakit_runner)
+    canary, rest = split_canary(jobs)
     teakit = plan_teakit(root, changes, teakit_runner, os.environ.get("TEAKIT_LOADERS", "fabric"))
     with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
-        output.write("matrix=" + json.dumps(jobs, separators=(",", ":")) + "\n")
+        output.write("canary=" + json.dumps(canary, separators=(",", ":")) + "\n")
+        output.write("rest=" + json.dumps(rest, separators=(",", ":")) + "\n")
         output.write("teakit=" + json.dumps(teakit, separators=(",", ":")) + "\n")
-    print("Selected builds: " + ", ".join(job["name"] for job in jobs) if jobs else "No build inputs changed")
+    if jobs:
+        print("Canary builds: " + ", ".join(job["name"] for job in canary))
+        print("Remaining builds: " + (", ".join(job["name"] for job in rest) or "none"))
+    else:
+        print("No build inputs changed")
 
 
 if __name__ == "__main__":

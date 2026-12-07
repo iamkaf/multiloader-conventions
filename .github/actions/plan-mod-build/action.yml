@@ -14,9 +14,12 @@ inputs:
     description: Comma-separated loaders to test on the latest configured version.
     default: fabric
 outputs:
-  matrix:
-    description: Selected build jobs as a JSON array.
-    value: ${{ steps.plan.outputs.matrix }}
+  canary:
+    description: Selected build jobs that run first, as a JSON array.
+    value: ${{ steps.plan.outputs.canary }}
+  rest:
+    description: Selected build jobs that run after every canary passes, as a JSON array.
+    value: ${{ steps.plan.outputs.rest }}
   teakit:
     description: Selected TeaKit runtime jobs as a JSON array.
     value: ${{ steps.plan.outputs.teakit }}

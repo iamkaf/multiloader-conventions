@@ -40,32 +40,34 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
+      canary: ${{ steps.plan.outputs.canary }}
+      rest: ${{ steps.plan.outputs.rest }}
       teakit: ${{ steps.plan.outputs.teakit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - id: plan
-        uses: iamkaf/multiloader-conventions/.github/actions/plan-mod-build@72ffe9970198ab0cf5fdafeb0e96ddd531c5a28e
+        uses: iamkaf/multiloader-conventions/.github/actions/plan-mod-build@6075d2c33fb96c040f1a46414012779de7f9f177
         with:
           common-task: ${{ inputs.common-task }}
           horizontal-jars: ${{ inputs.horizontal-jars }}
           teakit-runner: ${{ inputs.teakit-runner }}
           teakit-loaders: ${{ inputs.teakit-loaders }}
 
-  build:
+  # Each loader's newest version and the older canary lines fail fastest, so they run first.
+  canary:
     name: Build ${{ matrix.name }}
     needs: detect-changes
-    if: needs.detect-changes.outputs.matrix != '[]'
+    if: needs.detect-changes.outputs.canary != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       max-parallel: ${{ inputs.max-parallel }}
       matrix:
-        include: ${{ fromJSON(needs.detect-changes.outputs.matrix) }}
-    steps:
+        include: ${{ fromJSON(needs.detect-changes.outputs.canary) }}
+    steps: &build-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
         with:
@@ -153,6 +155,20 @@ jobs:
             common/versions/${{ matrix.version }}/build/test-results/
           if-no-files-found: warn
 
+  # Skipped when any canary fails.
+  build:
+    name: Build ${{ matrix.name }}
+    needs: [detect-changes, canary]
+    if: needs.detect-changes.outputs.rest != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ inputs.max-parallel }}
+      matrix:
+        include: ${{ fromJSON(needs.detect-changes.outputs.rest) }}
+    steps: *build-steps
+
   teakit:
     name: TeaKit ${{ matrix.name }}
     needs: detect-changes
@@ -173,7 +189,7 @@ jobs:
           java: ${{ matrix.java }}
 
   summary:
-    needs: [detect-changes, build, teakit]
+    needs: [detect-changes, canary, build, teakit]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -185,7 +201,10 @@ jobs:
           printf '%s\n' "$NEEDS_JSON" >> "$GITHUB_STEP_SUMMARY"
           jq -e '
             .["detect-changes"].result == "success" and
-            (if .["detect-changes"].outputs.matrix == "[]"
+            (if .["detect-changes"].outputs.canary == "[]"
+             then .canary.result == "skipped"
+             else .canary.result == "success" end) and
+            (if .["detect-changes"].outputs.rest == "[]"
              then .build.result == "skipped"
              else .build.result == "success" end) and
             (if .["detect-changes"].outputs.teakit == "[]"
