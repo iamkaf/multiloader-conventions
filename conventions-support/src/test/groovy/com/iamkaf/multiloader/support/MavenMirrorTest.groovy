@@ -48,19 +48,21 @@ class MavenMirrorTest extends Specification {
         ]
     }
 
-    def "keeps upstream repositories only for projects whose ForgeGradle hands them to Mavenizer"() {
+    def "routes Forge projects whose ForgeGradle hands their repositories to Mavenizer"() {
         given:
         def root = ProjectBuilder.builder().withName('mod').build()
-        def branch = { String name -> ProjectBuilder.builder().withName(name).withParent(root).build() }
-        def forge = branch('forge')
-        def fabric = branch('fabric')
-        def version = { parent, String name -> ProjectBuilder.builder().withName(name).withParent(parent).build() }
+        def forge = ProjectBuilder.builder().withName('forge').withParent(root).build()
+        def project = ProjectBuilder.builder().withName('1.21.1').withParent(forge).build()
+        project.buildscript.repositories.maven { name = 'Forge'; url = 'https://maven.minecraftforge.net' }
+        project.repositories.maven { name = 'Forge'; url = 'https://maven.minecraftforge.net' }
 
-        expect:
-        MavenMirror.INSTANCE.passesRepositoriesToMavenizer(version(forge, '1.21.1'))
-        MavenMirror.INSTANCE.passesRepositoriesToMavenizer(version(forge, '26.1'))
-        !MavenMirror.INSTANCE.passesRepositoriesToMavenizer(version(forge, '1.20.1'))
-        !MavenMirror.INSTANCE.passesRepositoriesToMavenizer(version(fabric, '1.21.1'))
-        !MavenMirror.INSTANCE.passesRepositoriesToMavenizer(root)
+        when:
+        MavenMirror.INSTANCE.routeProject(project, 'token')
+
+        then:
+        project.buildscript.repositories.getByName('Forge').url.toString() ==
+            'https://minecraft-build-cache.iamkaf.workers.dev/maven/maven.minecraftforge.net'
+        project.repositories.getByName('Forge').url.toString() ==
+            'https://minecraft-build-cache.iamkaf.workers.dev/maven/maven.minecraftforge.net'
     }
 }

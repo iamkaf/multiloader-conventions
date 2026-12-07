@@ -13,8 +13,8 @@ neogradle-userdev = "7.1.38"
 
 # Amber forks of the loader toolchains, which share or link cached Minecraft jars instead of copying them
 amber-loom = "1.19.7+amber.1"
-amber-mavenizer = "0.5.23+amber.2"
-amber-neoform-runtime = "2.0.31+amber.1"
+amber-mavenizer = "0.5.23+amber.3"
+amber-neoform-runtime = "2.0.31+amber.2"
 
 [libraries]
 foojay-resolver = { group = "org.gradle.toolchains", name = "foojay-resolver", version.ref = "foojay-resolver" }
