@@ -24,18 +24,19 @@ class BuildPlanTest(unittest.TestCase):
     def version(self, version, loaders, java):
         self.write(f"versions/{version}/gradle.properties", f"project.enabled-loaders={loaders}\nproject.java={java}\n")
 
-    def test_shared_source_builds_every_node_with_one_common_check_per_version(self):
+    def test_shared_source_builds_every_loader_of_every_version_in_one_job_each(self):
         jobs = plan_builds(self.root, ["common/src/main/java/Example.java"])
-        self.assertEqual(5, len(jobs))
-        for version in ("1.21.11", "26.2"):
-            selected = [j for j in jobs if j["version"] == version]
-            self.assertEqual(1, sum(j["common"] == "compileJava" for j in selected))
+        self.assertEqual(["1.21.11", "26.2"], [j["name"] for j in jobs])
+        self.assertEqual(["fabric,forge,neoforge", "fabric,neoforge"], [j["loaders"] for j in jobs])
+        self.assertTrue(all(j["common"] == "compileJava" and not j["merge"] for j in jobs))
+        self.assertEqual(["fabric/versions/26.2/build/libs/*.jar", "neoforge/versions/26.2/build/libs/*.jar"],
+                         jobs[1]["artifacts"].splitlines())
 
     def test_version_overlays_select_only_their_version(self):
         for path in ("versions/26.2/gradle.properties", "fabric/versions/26.2/src/main/java/Example.java"):
             with self.subTest(path=path):
                 jobs = plan_builds(self.root, [path])
-                self.assertEqual(["26.2-fabric", "26.2-neoforge"], [j["name"] for j in jobs])
+                self.assertEqual(["26.2"], [j["name"] for j in jobs])
 
     def test_docs_only_and_empty_diffs_need_no_runners(self):
         for changes in ([], ["README.md", ".github/ISSUE_TEMPLATE/bug.yml"], ["versions/26.2/README.md"]):
@@ -55,15 +56,15 @@ class BuildPlanTest(unittest.TestCase):
         for path in ("common/src/main/java/Example.java", ".github/workflows/build.yml"):
             with self.subTest(path=path):
                 changes = [".github/workflows/teakit-results.yml", path]
-                self.assertEqual(5, len(plan_builds(self.root, changes, teakit_runner="wrapper")))
+                self.assertEqual(2, len(plan_builds(self.root, changes, teakit_runner="wrapper")))
                 self.assertEqual(1, len(plan_teakit(self.root, changes, "wrapper")))
         changes = [".github/workflows/teakit-results.yml", "versions/1.21.11/gradle.properties"]
-        self.assertEqual(3, len(plan_builds(self.root, changes, teakit_runner="wrapper")))
+        self.assertEqual(["1.21.11"], [j["name"] for j in plan_builds(self.root, changes, teakit_runner="wrapper")])
         self.assertEqual([], plan_teakit(self.root, changes, "wrapper"))
 
     def test_dispatch_and_deleted_versions_validate_remaining_matrix(self):
         for changes in (None, ["versions/1.20.1/gradle.properties"]):
-            self.assertEqual(5, len(plan_builds(self.root, changes)))
+            self.assertEqual(2, len(plan_builds(self.root, changes)))
 
     def test_horizontal_jobs_build_each_loader_once_and_keep_common_tests(self):
         jobs = plan_builds(self.root, None, common_task="test", horizontal_jars=True)
@@ -109,7 +110,7 @@ class BuildPlanTest(unittest.TestCase):
 
     def test_common_check_can_be_disabled_without_losing_loader_builds(self):
         jobs = plan_builds(self.root, None, common_task="none")
-        self.assertEqual(5, len(jobs))
+        self.assertEqual(["fabric,forge,neoforge", "fabric,neoforge"], [j["loaders"] for j in jobs])
         self.assertTrue(all(j["common"] == "none" for j in jobs))
         with self.assertRaises(ValueError):
             plan_builds(self.root, None, common_task="unknown")
@@ -119,24 +120,14 @@ class BuildPlanTest(unittest.TestCase):
         self.version("1.19.2", "fabric,forge", 17)
         self.version("1.20.1", "fabric,forge,neoforge", 17)
         canary, rest = split_canary(plan_builds(self.root, None))
-        self.assertEqual(
-            ["1.18.2-fabric", "1.18.2-forge", "1.20.1-fabric", "1.20.1-forge", "1.20.1-neoforge",
-             "1.21.11-forge", "26.2-fabric", "26.2-neoforge"],
-            [job["name"] for job in canary],
-        )
-        self.assertEqual(["1.19.2-fabric", "1.19.2-forge", "1.21.11-fabric", "1.21.11-neoforge"], [job["name"] for job in rest])
+        self.assertEqual(["1.18.2", "1.20.1", "1.21.11", "26.2"], [job["name"] for job in canary])
+        self.assertEqual(["1.19.2"], [job["name"] for job in rest])
 
     def test_canary_comes_from_the_selected_builds(self):
         canary, rest = split_canary(plan_builds(self.root, ["versions/1.21.11/gradle.properties"]))
-        self.assertEqual(["1.21.11-fabric", "1.21.11-forge", "1.21.11-neoforge"], [job["name"] for job in canary])
+        self.assertEqual(["1.21.11"], [job["name"] for job in canary])
         self.assertEqual([], rest)
         self.assertEqual(([], []), split_canary([]))
-
-    def test_horizontal_canary_keeps_jobs_holding_a_loaders_newest_version(self):
-        self.version("1.20.6", "fabric,forge", 21)
-        canary, rest = split_canary(plan_builds(self.root, None, horizontal_jars=True))
-        self.assertEqual(["1.21.11", "26.2"], [job["name"] for job in canary])
-        self.assertEqual(["1.20.6"], [job["name"] for job in rest])
 
     def test_git_diff_keeps_both_sides_of_a_version_rename(self):
         def git(*args):
@@ -179,23 +170,21 @@ class BuildPlanTest(unittest.TestCase):
     def test_teakit_changes_keep_other_build_selection_and_runtime(self):
         self.runtime_fixture()
         changes = ["test/teakit/backpack.test.ts", "versions/1.21.11/gradle.properties"]
-        self.assertEqual(
-            ["1.21.11-fabric", "1.21.11-forge", "1.21.11-neoforge"],
-            [job["name"] for job in plan_builds(self.root, changes, teakit_runner="wrapper")],
-        )
+        self.assertEqual(["1.21.11"], [job["name"] for job in plan_builds(self.root, changes, teakit_runner="wrapper")])
         self.assertEqual(["26.2-fabric"], [job["name"] for job in plan_teakit(self.root, changes, "wrapper")])
         changes.append("common/src/main/java/Example.java")
-        self.assertEqual(5, len(plan_builds(self.root, changes, teakit_runner="wrapper")))
+        self.assertEqual(2, len(plan_builds(self.root, changes, teakit_runner="wrapper")))
 
     def test_teakit_changes_keep_builds_when_runtime_is_disabled(self):
-        self.assertEqual(5, len(plan_builds(self.root, ["test/teakit/backpack.test.ts"])))
-        self.assertEqual(5, len(plan_builds(self.root, ["test/other/config.json"], teakit_runner="wrapper")))
+        self.assertEqual(2, len(plan_builds(self.root, ["test/teakit/backpack.test.ts"])))
+        self.assertEqual(2, len(plan_builds(self.root, ["test/other/config.json"], teakit_runner="wrapper")))
 
     def test_runtime_loader_pilot_retains_all_requested_loaders(self):
         self.runtime_fixture()
         self.version("26.2", "fabric,forge,neoforge", 25)
         jobs = plan_teakit(self.root, None, "gradle", "fabric,forge,neoforge")
         self.assertEqual(["26.2-fabric", "26.2-forge", "26.2-neoforge"], [job["name"] for job in jobs])
+        self.assertEqual({"name": "26.2-forge", "version": "26.2", "loaders": "forge", "java": "25"}, jobs[1])
 
     def test_runtime_missing_suite_or_wrapper_fails(self):
         self.assertEqual([], plan_teakit(self.root, None))

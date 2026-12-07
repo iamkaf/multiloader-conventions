@@ -90,19 +90,17 @@ def plan_builds(root, changes, common_task="compileJava", horizontal_jars=False,
         if not re.fullmatch(r"[0-9]+", java):
             raise ValueError(f"Missing or invalid build Java for {version}")
 
-        # Merging consumes every loader jar, so build and validate them in one job.
-        groups = [loaders] if horizontal_jars else [[loader] for loader in loaders]
-        for index, group in enumerate(groups):
-            merge = horizontal_jars and len(group) > 1
-            jobs.append({
-                "name": version if horizontal_jars else f"{version}-{group[0]}",
-                "version": version,
-                "loaders": ",".join(group),
-                "java": str(max(25 if merge else 21, int(java))),
-                "common": common_task if index == 0 else "none",
-                "merge": merge,
-                "artifacts": "\n".join(f"{loader}/versions/{version}/build/libs/*.jar" for loader in group),
-            })
+        # One job builds every loader of a version, so Gradle starts and sets up once.
+        merge = horizontal_jars and len(loaders) > 1
+        jobs.append({
+            "name": version,
+            "version": version,
+            "loaders": ",".join(loaders),
+            "java": str(max(25 if merge else 21, int(java))),
+            "common": common_task,
+            "merge": merge,
+            "artifacts": "\n".join(f"{loader}/versions/{version}/build/libs/*.jar" for loader in loaders),
+        })
     return jobs
 
 
@@ -141,17 +139,19 @@ def plan_teakit(root, changes, runner="none", loaders="fabric"):
         raise ValueError("TeaKit is enabled but test/teakit contains no tests")
     if runner == "wrapper" and not (root / "teakitw").is_file():
         raise ValueError("TeaKit wrapper is missing")
-    candidates = plan_builds(root, None, common_task="none")
-    latest = max((job["version"] for job in candidates), key=version_key)
-    available = {job["loaders"]: job for job in candidates if job["version"] == latest}
-    if set(requested) - available.keys():
-        raise ValueError(f"Requested TeaKit loaders are not enabled for {latest}")
-    versions = {job["version"] for job in candidates}
-    if changes is not None and any(path.startswith("test/teakit/") for path in changes):
-        return [available[loader] for loader in requested]
-    if latest not in selected_versions(versions, changes):
+    candidates = {job["version"]: job for job in plan_builds(root, None, common_task="none")}
+    latest = candidates[max(candidates, key=version_key)]
+    if set(requested) - set(latest["loaders"].split(",")):
+        raise ValueError(f"Requested TeaKit loaders are not enabled for {latest['version']}")
+    if not (
+        (changes is not None and any(path.startswith("test/teakit/") for path in changes))
+        or latest["version"] in selected_versions(candidates, changes)
+    ):
         return []
-    return [available[loader] for loader in requested]
+    return [
+        {"name": f"{latest['version']}-{loader}", "version": latest["version"], "loaders": loader, "java": latest["java"]}
+        for loader in requested
+    ]
 
 
 def main():
