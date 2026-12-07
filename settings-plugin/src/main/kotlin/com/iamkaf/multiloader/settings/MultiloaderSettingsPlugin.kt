@@ -3,6 +3,7 @@ package com.iamkaf.multiloader.settings
 import com.iamkaf.multiloader.support.BuildToolsVersions
 import com.iamkaf.multiloader.support.ConsumerDslPolicy
 import com.iamkaf.multiloader.support.GroovyGradleDsl
+import com.iamkaf.multiloader.support.MavenMirror
 import com.iamkaf.multiloader.support.MultiloaderTargetScope
 import com.iamkaf.multiloader.support.VersionPolicy
 import com.iamkaf.multiloader.support.adapters.AmberToolchain
@@ -15,6 +16,8 @@ class MultiloaderSettingsPlugin : Plugin<Settings> {
     override fun apply(settings: Settings) {
         ConsumerDslPolicy.requireKotlinDsl(settings)
         configurePluginRepositories(settings)
+        // After the repository policy, which matches plugin repositories by their upstream URL.
+        MavenMirror.routeBuild(settings)
         configureConventionPluginVersions(settings)
         applySettingsPlugins(settings)
 
