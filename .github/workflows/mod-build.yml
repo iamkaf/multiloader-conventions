@@ -15,14 +15,6 @@ on:
         description: Maximum concurrent build jobs.
         type: number
         default: 4
-      strict-gradle-cache:
-        description: Restore Gradle home only from the same build job.
-        type: boolean
-        default: false
-      cache-diagnostics-job:
-        description: Matrix job name whose restored and built Gradle cache sizes are logged.
-        type: string
-        default: ''
       teakit-runner:
         description: Existing TeaKit integration, gradle or wrapper, or none to omit runtime tests.
         type: string
@@ -48,7 +40,7 @@ jobs:
         with:
           fetch-depth: 0
       - id: plan
-        uses: iamkaf/multiloader-conventions/.github/actions/plan-mod-build@6075d2c33fb96c040f1a46414012779de7f9f177
+        uses: iamkaf/multiloader-conventions/.github/actions/plan-mod-build@ad28d68b723ba6abe880d32f1af737b57425f239
         with:
           common-task: ${{ inputs.common-task }}
           horizontal-jars: ${{ inputs.horizontal-jars }}
@@ -77,28 +69,14 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
+      # A restored Gradle home took longer to restore than it saved, and each version's home
+      # outgrows GitHub's cache. The build cache serves dependencies and Minecraft instead.
       - uses: gradle/actions/setup-gradle@3f131e8634966bd73d06cc69884922b02e6faf92 # v6.2.0
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
-          gradle-home-cache-strict-match: ${{ inputs.strict-gradle-cache }}
+          cache-disabled: true
 
       - name: Use the build cache
         uses: iamkaf/multiloader-conventions/.github/actions/use-build-cache@4e9334774871cc2621aa329873455b72dd28ffab
-
-      - name: Refresh cached dependency metadata
-        shell: bash
-        run: |
-          # Recheck snapshot catalogs without discarding jars or Minecraft preparation.
-          gradle_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
-          rm -rf -- "$gradle_home"/caches/modules-2/metadata-*
-
-      - name: Measure restored Gradle cache
-        if: matrix.name == inputs.cache-diagnostics-job
-        shell: bash
-        run: |
-          if [ -d "$HOME/.gradle/caches" ]; then
-            du -m --max-depth=1 "$HOME/.gradle/caches" | sort -nr | sed -n '1,25p'
-          fi
 
       - name: Build and check selected projects
         shell: bash
@@ -121,21 +99,20 @@ jobs:
           if [ "$MERGE_JARS" = true ]; then
             tasks+=(validateHorizontalJars)
           fi
+          log="$RUNNER_TEMP/gradle.log"
+          status=0
           ./gradlew \
             "-Pmultiloader.target.versions=$MC_VERSION" \
             "-Pmultiloader.target.loaders=$LOADERS" \
-            "${tasks[@]}" --console=plain --max-workers=2
-
-      - name: Measure built Gradle cache
-        if: always() && matrix.name == inputs.cache-diagnostics-job
-        shell: bash
-        run: |
-          if [ -d "$HOME/.gradle/caches" ]; then
-            du -m --max-depth=1 "$HOME/.gradle/caches" | sort -nr | sed -n '1,25p'
+            "${tasks[@]}" --continue --console=plain --max-workers="$(nproc)" 2>&1 | tee "$log" || status=$?
+          # The job builds every loader of the version, so show each of Gradle's failures in the run summary.
+          if [ "$status" -ne 0 ]; then
+            awk -v root="$PWD/" -v title="Build $MC_VERSION failed" '
+              /^\* Where:/ { getline; where = $0; i = index(where, root); if (i) where = substr(where, 1, i - 1) substr(where, i + length(root)) }
+              /^\* What went wrong:/ { getline; gsub(/%/, "%25"); print "::error title=" title "::" (where ? where ": " : "") $0; where = "" }
+            ' "$log"
           fi
-          if [ -d .gradle/mavenizer/repo ]; then
-            du -sm .gradle/mavenizer/repo
-          fi
+          exit "$status"
 
       - name: Upload loader jars
         uses: actions/upload-artifact@v4
