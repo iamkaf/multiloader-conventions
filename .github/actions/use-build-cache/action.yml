@@ -1,0 +1,49 @@
+name: Use the build cache
+description: >-
+  Routes Gradle's Maven repositories through the private build cache and places the wrapper's Gradle
+  distribution from it. Needs id-token: write. Without an OIDC token, as in fork pull requests, or when
+  the cache does not answer, the build resolves from upstream repositories as before.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -uo pipefail
+        # Fork pull requests get no OIDC token, so they resolve from upstream repositories.
+        if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+          exit 0
+        fi
+        cache=https://minecraft-build-cache.iamkaf.workers.dev
+        oidc=$(curl -sS --fail-with-body -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+          "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=minecraft-build-cache" | jq -er .value) &&
+        token=$(curl -sS --fail-with-body -X POST -H "Authorization: Bearer $oidc" "$cache/token" | jq -er .token)
+        if [ $? -ne 0 ]; then
+          echo "::warning::The build cache is unavailable; resolving from upstream repositories."
+          exit 0
+        fi
+        echo "::add-mask::$token"
+        echo "MINECRAFT_BUILD_CACHE_TOKEN=$token" >> "$GITHUB_ENV"
+
+        # Put the wrapper's distribution where the wrapper looks before it downloads one.
+        url=$(sed -n 's/^distributionUrl=//p' gradle/wrapper/gradle-wrapper.properties | sed 's/\\:/:/g')
+        case "$url" in https://*) ;; *) exit 0 ;; esac
+        zip=${url##*/}
+        hash=$(python3 -c '
+        import hashlib, sys
+        n = int(hashlib.md5(sys.argv[1].encode()).hexdigest(), 16)
+        digits = ""
+        while n:
+            n, r = divmod(n, 36)
+            digits = "0123456789abcdefghijklmnopqrstuvwxyz"[r] + digits
+        print(digits)' "$url")
+        dir="${GRADLE_USER_HOME:-$HOME/.gradle}/wrapper/dists/${zip%.zip}/$hash"
+        if [ -f "$dir/$zip" ]; then
+          exit 0
+        fi
+        mkdir -p "$dir"
+        if curl -sS --fail -H "Authorization: Bearer $token" -o "$dir/$zip.part" "$cache/maven/${url#https://}"; then
+          mv "$dir/$zip.part" "$dir/$zip"
+        else
+          rm -f "$dir/$zip.part"
+          echo "::warning::Could not get $zip from the build cache; the wrapper downloads it."
+        fi

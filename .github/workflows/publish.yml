@@ -106,6 +106,11 @@ jobs:
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
+      # The samples resolve like a mod build, so they prove the settings plugin's routing.
+      - name: Use the build cache
+        if: matrix.task != 'build'
+        uses: ./.github/actions/use-build-cache
+
       - name: Run validation
         run: ./gradlew --no-daemon --stacktrace ${{ matrix.task }}
 

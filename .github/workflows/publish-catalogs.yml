@@ -153,3 +153,40 @@ jobs:
             ./gradlew -p catalogs --no-daemon --stacktrace \
               ":$project:publishAllPublicationsToKafMavenRepository"
           done
+
+  warm-build-cache:
+    needs: [plan, validate]
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.event_name != 'pull_request' &&
+      needs.plan.outputs.initial_import != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@017a9effdb900e5b5b2fddfb590a105619dca3c3 # v4.4.2
+
+      # A run on main may write, so what it resolves is stored for every mod build after it.
+      - name: Use the build cache
+        uses: ./.github/actions/use-build-cache
+
+      - name: Resolve changed catalogs through the build cache
+        env:
+          PROJECTS: ${{ needs.plan.outputs.projects }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for project in $PROJECTS; do
+            case "$project" in mc-*) ;; *) continue ;; esac
+            echo "::group::$project"
+            ./gradlew -p catalogs/warm --no-daemon --stacktrace "-Pcatalog=$project" warmBuildCache
+            echo "::endgroup::"
+          done
