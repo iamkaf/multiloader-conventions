@@ -13,13 +13,19 @@ The shared Minecraft version catalogs live in [`catalogs`](catalogs). They keep
 their existing `com.iamkaf.platform` Maven coordinates and release versions.
 
 > [!IMPORTANT]
-> Version `3.0-SNAPSHOT` is an in-development, breaking release. Consumers must
+> Version `4.0-SNAPSHOT` is an in-development, breaking release. Consumers must
 > use Kotlin DSL (`.gradle.kts`) and should treat adoption as a migration rather
 > than a drop-in upgrade.
+>
+> `4.0-SNAPSHOT` builds Fabric with [Amber Loom](https://github.com/iamkaf/amber-loom)
+> and needs Gradle 9.8 or newer on a Java 25 daemon: copy `gradle/wrapper/*`,
+> `gradlew`, `gradlew.bat` and `gradle/gradle-daemon-jvm.properties` from this
+> repository, and declare `com.iamkaf.amber.loom-remap` and `com.iamkaf.amber.loom`
+> (`apply false`) where a Stonecutter root declared the two Fabric Loom plugins.
 
 ## At a glance
 
-- **Coordinates:** `com.iamkaf.multiloader:*:3.0-SNAPSHOT`
+- **Coordinates:** `com.iamkaf.multiloader:*:4.0-SNAPSHOT`
 - **Gradle DSL:** Kotlin only
 - **Loaders:** Fabric, Forge, and NeoForge
 - **Project layouts:** flat and Stonecutter
@@ -31,7 +37,7 @@ their existing `com.iamkaf.platform` Maven coordinates and release versions.
 Set the conventions version in the consumer's `gradle.properties`:
 
 ```properties
-project.plugins=3.0-SNAPSHOT
+project.plugins=4.0-SNAPSHOT
 ```
 
 Then configure plugin resolution and apply the settings plugin in
@@ -267,7 +273,7 @@ A Paper plugin repository is one flat project. It applies the settings plugin an
 ```properties
 project.group=com.example
 project.version=1.0.0
-project.plugins=3.0-SNAPSHOT
+project.plugins=4.0-SNAPSHOT
 project.minecraft=1.21.11
 project.java=21
 plugin.minecraft-versions=1.21.11,26.1.2,26.2,26.3
@@ -401,4 +407,4 @@ Publish local changes for consumer testing with Gradle's
 - **Patch releases** are reserved for non-breaking fixes.
 
 Consumers should validate every Minecraft version and loader they ship when
-upgrading, especially while using the `3.0-SNAPSHOT` line.
+upgrading, especially while using the `4.0-SNAPSHOT` line.
