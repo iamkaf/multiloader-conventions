@@ -42,4 +42,20 @@ class MavenMirrorTest extends Specification {
         then:
         repositories.collect { it.url.toString() } == before
     }
+
+    def "keeps upstream repositories only for projects whose ForgeGradle hands them to Mavenizer"() {
+        given:
+        def root = ProjectBuilder.builder().withName('mod').build()
+        def branch = { String name -> ProjectBuilder.builder().withName(name).withParent(root).build() }
+        def forge = branch('forge')
+        def fabric = branch('fabric')
+        def version = { parent, String name -> ProjectBuilder.builder().withName(name).withParent(parent).build() }
+
+        expect:
+        MavenMirror.INSTANCE.passesRepositoriesToMavenizer(version(forge, '1.21.1'))
+        MavenMirror.INSTANCE.passesRepositoriesToMavenizer(version(forge, '26.1'))
+        !MavenMirror.INSTANCE.passesRepositoriesToMavenizer(version(forge, '1.20.1'))
+        !MavenMirror.INSTANCE.passesRepositoriesToMavenizer(version(fabric, '1.21.1'))
+        !MavenMirror.INSTANCE.passesRepositoriesToMavenizer(root)
+    }
 }
