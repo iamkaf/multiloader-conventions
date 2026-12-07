@@ -48,6 +48,23 @@ class MavenMirrorTest extends Specification {
         ]
     }
 
+    def "points Maven Central at its public mirror and leaves other repositories alone"() {
+        given:
+        def project = ProjectBuilder.builder().build()
+        def repositories = project.repositories
+        repositories.mavenCentral()
+        repositories.maven { name = 'Forge'; url = 'https://maven.minecraftforge.net' }
+
+        when:
+        MavenMirror.INSTANCE.useCentralMirror(repositories)
+
+        then:
+        repositories.collect { it.url.toString() } == [
+            'https://maven-central.storage-download.googleapis.com/maven2',
+            'https://maven.minecraftforge.net',
+        ]
+    }
+
     def "keeps upstream repositories only for projects whose ForgeGradle hands them to Mavenizer"() {
         given:
         def root = ProjectBuilder.builder().withName('mod').build()

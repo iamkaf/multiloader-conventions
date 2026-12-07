@@ -19,6 +19,8 @@ object MavenMirror {
 
     // Kaf Maven is already served from Cloudflare, and routing it would delay fresh catalog snapshots.
     private val DIRECT_HOSTS = setOf(MIRROR_HOST, "maven.kaf.sh")
+    private val CENTRAL_HOSTS = setOf("repo.maven.apache.org", "repo1.maven.org")
+    private const val CENTRAL_MIRROR = "https://maven-central.storage-download.googleapis.com/maven2"
 
     fun token(): String? = System.getenv(TOKEN_VARIABLE)?.takeIf(String::isNotBlank)
 
@@ -28,7 +30,11 @@ object MavenMirror {
         route(settings.pluginManagement.repositories, token)
         route(settings.dependencyResolutionManagement.repositories, token)
         settings.gradle.beforeProject {
-            if (passesRepositoriesToMavenizer(this)) return@beforeProject
+            if (passesRepositoriesToMavenizer(this)) {
+                useCentralMirror(buildscript.repositories)
+                useCentralMirror(repositories)
+                return@beforeProject
+            }
             route(buildscript.repositories, token)
             route(repositories, token)
         }
@@ -36,7 +42,8 @@ object MavenMirror {
 
     /**
      * ForgeGradle hands a Forge project's repository URLs to Mavenizer, which cannot send the token and would
-     * get a 401 from the mirror. Those projects keep their upstream repositories. Legacy Forge versions build
+     * get a 401 from the mirror. Those projects keep their upstream repositories, with Central swapped for its
+     * public mirror. Legacy Forge versions build
      * with ModDevGradle instead, so they stay routed.
      */
     fun passesRepositoriesToMavenizer(project: Project): Boolean {
@@ -46,6 +53,18 @@ object MavenMirror {
             else -> return false
         }
         return !VersionPolicy.usesLegacyForgePlugin(minecraftVersion)
+    }
+
+    /**
+     * Points Maven Central at Google's public Central mirror, which needs no token, so a project that keeps
+     * its upstream repositories for Mavenizer still avoids Central's `429 Too Many Requests` on cold runners.
+     */
+    fun useCentralMirror(repositories: RepositoryHandler) {
+        repositories.withType(MavenArtifactRepository::class.java).configureEach {
+            if (url.scheme == "https" && url.host in CENTRAL_HOSTS && url.rawPath.trimEnd('/') == "/maven2") {
+                url = URI.create(CENTRAL_MIRROR)
+            }
+        }
     }
 
     fun route(repositories: RepositoryHandler, token: String) {
