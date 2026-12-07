@@ -1,6 +1,5 @@
 package com.iamkaf.multiloader.support
 
-import org.gradle.api.Project
 import org.gradle.api.artifacts.dsl.RepositoryHandler
 import org.gradle.api.artifacts.repositories.MavenArtifactRepository
 import org.gradle.api.credentials.HttpHeaderCredentials
@@ -28,24 +27,9 @@ object MavenMirror {
         route(settings.pluginManagement.repositories, token)
         route(settings.dependencyResolutionManagement.repositories, token)
         settings.gradle.beforeProject {
-            if (passesRepositoriesToMavenizer(this)) return@beforeProject
             route(buildscript.repositories, token)
             route(repositories, token)
         }
-    }
-
-    /**
-     * ForgeGradle hands a Forge project's repository URLs to Mavenizer, which cannot send the token and would
-     * get a 401 from the mirror. Those projects keep their upstream repositories. Legacy Forge versions build
-     * with ModDevGradle instead, so they stay routed.
-     */
-    fun passesRepositoriesToMavenizer(project: Project): Boolean {
-        val minecraftVersion = when {
-            project.parent?.name == "forge" -> project.name
-            project.name == "forge" -> project.providers.gradleProperty("project.minecraft").orNull
-            else -> return false
-        }
-        return !VersionPolicy.usesLegacyForgePlugin(minecraftVersion)
     }
 
     fun route(repositories: RepositoryHandler, token: String) {
