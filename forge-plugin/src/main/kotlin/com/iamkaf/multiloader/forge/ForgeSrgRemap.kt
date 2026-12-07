@@ -110,6 +110,9 @@ internal object ForgeSrgRemap {
         // Renamer names the refmap `<prefix>.refmap.json` and packs it into the jar.
         mixin.source(mainSourceSet, modId)
         mixin.jar(jar)
+        // Renamer Gradle reads the processor's mappings from compileJava's temporary directory without
+        // depending on compileJava, so a parallel build could merge them before javac writes them.
+        mixin.generatedMappings.configure { dependsOn(mainSourceSet.compileJavaTaskName) }
         project.tasks.named(mainSourceSet.compileJavaTaskName, JavaCompile::class.java) {
             // Loader-added targets, such as Forge's onSheared, have no SRG mapping and keep their name at runtime.
             options.compilerArgs.add("-AMSG_NO_OBFDATA_FOR_TARGET=warning")
