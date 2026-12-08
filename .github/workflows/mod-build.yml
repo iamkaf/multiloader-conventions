@@ -80,7 +80,7 @@ jobs:
           cache-disabled: true
 
       - name: Use the build cache
-        uses: iamkaf/multiloader-conventions/.github/actions/use-build-cache@4e9334774871cc2621aa329873455b72dd28ffab
+        uses: iamkaf/multiloader-conventions/.github/actions/use-build-cache@fa3ba2d27511da5592f025d770065e26f538c961
 
       - name: Build and check selected projects
         shell: bash
