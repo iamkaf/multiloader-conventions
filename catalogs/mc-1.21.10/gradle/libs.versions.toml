@@ -49,7 +49,13 @@ mixin-plugin = "0.7-SNAPSHOT"
 # Open Parties and Claims
 opac = "0.33.0"
 
+# Iris
+iris = "1.9.7+1.21.10-fabric"
+
 [libraries]
+# Iris
+iris = { group = "maven.modrinth", name = "iris", version.ref = "iris" }
+
 # Core Dependencies
 minecraft = { group = "com.mojang", name = "minecraft", version.ref = "minecraft" }
 gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
