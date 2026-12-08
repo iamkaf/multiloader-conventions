@@ -33,6 +33,9 @@ amber = "11.7.1+1.21.1"
 # Konfig
 konfig = "0.10.3+1.21.1"
 
+# Liteminer
+liteminer = "4.8.0+1.21.1"
+
 # TeaKit
 teakit = "0.19.1+1.21.1"
 
@@ -95,6 +98,12 @@ konfig = { group = "com.iamkaf.konfig", name = "konfig-common", version.ref = "k
 konfig-fabric = { group = "com.iamkaf.konfig", name = "konfig-fabric", version.ref = "konfig" }
 konfig-neoforge = { group = "com.iamkaf.konfig", name = "konfig-neoforge", version.ref = "konfig" }
 konfig-forge = { group = "com.iamkaf.konfig", name = "konfig-forge", version.ref = "konfig" }
+
+# Liteminer
+liteminer = { group = "com.iamkaf.liteminer", name = "liteminer-common", version.ref = "liteminer" }
+liteminer-fabric = { group = "com.iamkaf.liteminer", name = "liteminer-fabric", version.ref = "liteminer" }
+liteminer-neoforge = { group = "com.iamkaf.liteminer", name = "liteminer-neoforge", version.ref = "liteminer" }
+liteminer-forge = { group = "com.iamkaf.liteminer", name = "liteminer-forge", version.ref = "liteminer" }
 
 # TeaKit
 teakit = { group = "com.iamkaf.teakit", name = "teakit-common", version.ref = "teakit" }
