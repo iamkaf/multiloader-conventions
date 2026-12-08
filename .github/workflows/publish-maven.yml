@@ -5,6 +5,10 @@ name: Publish Maven artifacts
 on:
   workflow_call:
     inputs:
+      runner:
+        description: Runner label for every job, such as a third-party runner for private repositories. Empty uses ubuntu-latest.
+        type: string
+        default: ''
       commit:
         description: Full commit SHA to publish. Empty uses the caller's ref.
         type: string
@@ -33,7 +37,7 @@ permissions:
 
 jobs:
   select-versions:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 5
     defaults:
       run:
@@ -76,7 +80,7 @@ jobs:
   publish:
     needs: select-versions
     if: needs.select-versions.outputs.versions != '[]'
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 60
     defaults:
       run:
