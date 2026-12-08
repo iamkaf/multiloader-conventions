@@ -5,6 +5,10 @@ name: Release build
 on:
   workflow_call:
     inputs:
+      runner:
+        description: Runner label for every job, such as a third-party runner for private repositories. Empty uses ubuntu-latest.
+        type: string
+        default: ''
       kind:
         description: graph writes the build graph, release builds the selected jars and their manifest.
         type: string
@@ -39,7 +43,7 @@ permissions:
 jobs:
   build:
     name: ${{ inputs.kind == 'graph' && 'Read build graph' || 'Build release jars' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 180
     defaults:
       run:
