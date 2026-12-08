@@ -14,6 +14,7 @@ object MavenPublicationWiring {
             }
             context.publishingRepositories(this, project.version.toString())
         }
+        RepositoryPolicy.skipPublishedReleases(project)
     }
 
     fun configureFabricRemappedPublication(project: Project, context: MultiloaderProjectContext) {
@@ -43,6 +44,7 @@ object MavenPublicationWiring {
             }
             context.publishingRepositories(this, project.version.toString())
         }
+        RepositoryPolicy.skipPublishedReleases(project)
     }
 
     fun configureFlatJavaPublication(project: Project) {
@@ -54,5 +56,6 @@ object MavenPublicationWiring {
             }
             RepositoryPolicy.configurePublishingRepositories(this, project.version.toString())
         }
+        RepositoryPolicy.skipPublishedReleases(project)
     }
 }

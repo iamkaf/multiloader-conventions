@@ -166,14 +166,22 @@ jobs:
 
           enabled=$(sed -nE 's/^project\.enabled-loaders=(.*)$/\1/p' "versions/$VERSION/gradle.properties" | head -n1 | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | sed '/^$/d')
           tasks=()
+          selected=()
           [ "$COMMON" != true ] || tasks+=(":common:$VERSION:publishAllPublicationsToKafMavenRepository")
           for loader in $enabled; do
             if [ -z "$LOADERS" ] || [[ ",$LOADERS," == *",$loader,"* ]]; then
               tasks+=(":$loader:$VERSION:publishAllPublicationsToKafMavenRepository")
+              selected+=("$loader")
             fi
           done
           if [ ${#tasks[@]} -eq 0 ]; then
             echo "Nothing to publish for $VERSION" >&2
             exit 1
           fi
-          ./gradlew --configure-on-demand "${tasks[@]}" --console=plain
+          # Configure only this version and its loaders, as mod-build.yml does. Without the target scope,
+          # every job prepares Minecraft for every version in the matrix.
+          target_loaders=$(IFS=,; echo "${selected[*]}")
+          ./gradlew --configure-on-demand \
+            "-Pmultiloader.target.versions=$VERSION" \
+            ${target_loaders:+"-Pmultiloader.target.loaders=$target_loaders"} \
+            "${tasks[@]}" --console=plain

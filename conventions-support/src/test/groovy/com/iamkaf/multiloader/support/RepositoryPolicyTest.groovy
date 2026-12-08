@@ -84,4 +84,11 @@ class RepositoryPolicyTest extends Specification {
         where:
         [scope, location] << [['project', 'settings'], ['local', 'remote', 'missing']].combinations()
     }
+
+    def "a release is looked up on Kaf Maven by its POM, and a snapshot never is"() {
+        expect:
+        RepositoryPolicy.INSTANCE.publishedPomUrl('com.iamkaf.teakit', 'teakit-playerdriver-fabric', '0.19.2+1.17') ==
+            'https://maven.iamkaf.workers.dev/releases/com/iamkaf/teakit/teakit-playerdriver-fabric/0.19.2+1.17/teakit-playerdriver-fabric-0.19.2+1.17.pom'
+        RepositoryPolicy.INSTANCE.publishedPomUrl('com.iamkaf.multiloader', 'core', '4.0-SNAPSHOT') == null
+    }
 }
