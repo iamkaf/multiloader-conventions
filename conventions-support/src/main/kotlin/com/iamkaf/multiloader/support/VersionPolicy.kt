@@ -109,7 +109,7 @@ object VersionPolicy {
         "1.20", "1.20.1", "1.20.2", "1.20.3", "1.20.4", "1.20.5", "1.20.6",
         "1.21", "1.21.1", "1.21.2", "1.21.3", "1.21.4", "1.21.5", "1.21.6",
         "1.21.7", "1.21.8", "1.21.9", "1.21.10", "1.21.11",
-        "26.1", "26.1.1", "26.1.2", "26.2", "26.3",
+        "26.1", "26.1.1", "26.1.2", "26.2", "26.3", "26.4",
     )
 
     private val legacyFabricOnly = setOf(
@@ -196,7 +196,7 @@ object VersionPolicy {
 
     /** Client resource pack format major by first release using it, newest first, from each release's SharedConstants. */
     private val resourcePackFormats = listOf(
-        "26.3" to 97, "26.2" to 88, "26.1" to 84, "1.21.11" to 75, "1.21.9" to 69, "1.21.7" to 64,
+        "26.4" to 104, "26.3" to 97, "26.2" to 88, "26.1" to 84, "1.21.11" to 75, "1.21.9" to 69, "1.21.7" to 64,
         "1.21.6" to 63, "1.21.5" to 55, "1.21.4" to 46, "1.21.2" to 42, "1.21" to 34, "1.20.5" to 32,
         "1.20.3" to 22, "1.20.2" to 18, "1.20" to 15, "1.19.4" to 13, "1.19.3" to 12, "1.19" to 9,
         "1.18" to 8, "1.17" to 7,

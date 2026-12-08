@@ -1,0 +1,39 @@
+plugins {
+    id("version-catalog")
+    id("java-platform")
+    id("maven-publish")
+}
+
+version = "26.4-SNAPSHOT"
+
+javaPlatform {
+    allowDependencies()
+}
+
+catalog {
+    versionCatalog {
+        from(files("gradle/libs.versions.toml"))
+    }
+}
+
+publishing {
+    publications {
+        maven(MavenPublication) {
+            from components.versionCatalog
+        }
+    }
+    repositories {
+        maven {
+            name = 'KafMaven'
+            url = project.version.endsWith('-SNAPSHOT')
+                ? 'https://z.kaf.sh/snapshots'
+                : 'https://z.kaf.sh/releases'
+            // A one-hour publish token from the Maven Worker's /token, which CI gets with its GitHub OIDC token.
+            credentials(HttpHeaderCredentials) {
+                name = 'Authorization'
+                value = "Bearer ${System.getenv('KAF_MAVEN_TOKEN') ?: ''}"
+            }
+            authentication { header(HttpHeaderAuthentication) }
+        }
+    }
+}
