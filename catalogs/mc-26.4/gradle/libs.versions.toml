@@ -1,8 +1,8 @@
 [versions]
 # Core Versions
-minecraft = "26.4-rc-2"
+minecraft = "26.4"
 java = "25"
-neoform = "26.4-rc-2-1"
+neoform = "26.4-1"
 
 # Parchment
 parchment-minecraft = "null"
@@ -14,8 +14,8 @@ fabric-api = "0.169.2+26.4"
 modmenu = "22.0.0-beta.2"
 c2me-fabric = "null"
 
-# NeoForge (no 26.4 build yet)
-neoforge = "null"
+# NeoForge
+neoforge = "26.4.0.0-beta"
 c2me-neoforge = "null"
 
 # Forge (no 26.4 build yet)
@@ -38,9 +38,9 @@ konfig = "0.10.3+26.4"
 teakit = "0.19.2+26.4"
 
 # Paper (server plugins compile against paper-api; runs use the pinned server build)
-paper-api = "26.4-rc-2.build.48-alpha"
-paper-build = "48"
-paper-sha256 = "d6a8c8f2a9856da689ff3a702c280591cc33384fef41c246f0850153ee8f214a"
+paper-api = "26.4.build.50-alpha"
+paper-build = "50"
+paper-sha256 = "c877126718929c3b9c8246e3ffefd8abbccd1187caf1b70165c7f98f49e64ab4"
 
 # Bonded Compatibility Fixtures
 basic-weapons-fabric = "null"
