@@ -115,9 +115,13 @@ jobs:
           distribution: temurin
           java-version: ${{ steps.java.outputs.version }}
 
+      # The build cache replaces the GitHub Actions cache, as in mod-build.yml.
       - uses: gradle/actions/setup-gradle@3f131e8634966bd73d06cc69884922b02e6faf92 # v6.2.0
         with:
-          cache-read-only: true
+          cache-disabled: true
+
+      - name: Use the build cache
+        uses: iamkaf/multiloader-conventions/.github/actions/use-build-cache@4e9334774871cc2621aa329873455b72dd28ffab
 
       - name: Resolve snapshots fresh
         shell: bash
