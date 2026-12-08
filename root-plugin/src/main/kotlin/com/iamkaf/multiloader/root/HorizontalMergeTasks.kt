@@ -226,6 +226,7 @@ object HorizontalMergeTasks {
             description = "Merges the ${plan.minecraftVersion} ${plan.loaders.joinToString("/")} jars."
             minecraftVersion.set(plan.minecraftVersion)
             enabledLoaders.set(plan.loaders)
+            splitMixinConfigs.set(plan.tier == HorizontalMergeTier.UNSTABLE_RELOCATED)
             mergerClasspath.from(tool)
             archiveFile.set(plan.output)
             workingDirectory.set(project.layout.buildDirectory.dir("tmp/horizontalMerge/${plan.minecraftVersion}"))

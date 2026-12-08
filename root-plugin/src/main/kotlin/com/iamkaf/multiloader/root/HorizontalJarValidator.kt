@@ -4,6 +4,7 @@ import groovy.json.JsonSlurper
 import org.gradle.api.GradleException
 import java.io.File
 import java.nio.charset.StandardCharsets
+import java.util.jar.Manifest
 import java.util.zip.ZipFile
 
 object HorizontalJarValidator {
@@ -39,6 +40,7 @@ object HorizontalJarValidator {
             "neoforge" in sources,
             problems,
         )
+        validateManifestMixins(merged, sources["forge"], "forge" in sources, problems)
         validateAccessFiles(merged, sources, problems)
         validateAssetsAndData(merged, sources, tier, problems)
 
@@ -187,12 +189,43 @@ object HorizontalJarValidator {
                 HorizontalMixinConfigs.loaderCopy(merged.keys, loader, className)?.let { copy ->
                     problems += "Mixin from $configPath loads another loader's $className instead of $copy"
                 }
+                // A config another loader's relocation pass rewrote names that loader's copies outright.
+                otherLoaders(loader).firstOrNull { className.endsWith("_$it") }?.let { owner ->
+                    problems += "Mixin from $configPath loads $owner's $className for $loader"
+                }
             }
         }
         config["plugin"]?.toString()?.takeIf { it.isNotBlank() }?.let { pluginClass ->
             requireClass(merged, pluginClass, "Mixin plugin from $configPath", problems)
         }
     }
+
+    /** Forge declares its mixin configs in the manifest rather than in mods.toml. */
+    private fun validateManifestMixins(
+        merged: Map<String, ByteArray>,
+        source: Map<String, ByteArray>?,
+        required: Boolean,
+        problems: MutableList<String>,
+    ) {
+        if (!required) return
+        val mergedConfigs = manifestMixinConfigs(merged)
+        val sourceConfigs = source?.let(::manifestMixinConfigs).orEmpty()
+        if (mergedConfigs.size < sourceConfigs.size) {
+            problems += "META-INF/MANIFEST.MF dropped forge mixin configs (source=${sourceConfigs.size}, merged=${mergedConfigs.size})"
+        }
+        mergedConfigs.forEach { config ->
+            requireEntry(merged, config, "forge mixin config", problems)
+            validateMixinConfig(merged, config, "forge", problems)
+        }
+    }
+
+    private fun manifestMixinConfigs(entries: Map<String, ByteArray>): List<String> =
+        entries["META-INF/MANIFEST.MF"]
+            ?.let { Manifest(it.inputStream()).mainAttributes.getValue(HorizontalMixinConfigs.MANIFEST_MIXIN_CONFIGS) }
+            ?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)
+            .orEmpty()
+
+    private fun otherLoaders(loader: String): List<String> = listOf("fabric", "forge", "neoforge") - loader
 
     private fun validateAccessFiles(
         merged: Map<String, ByteArray>,
