@@ -35,7 +35,7 @@ amber = "11.7.1+26.4"
 konfig = "0.10.3+26.4"
 
 # TeaKit
-teakit = "0.19.2+26.4"
+teakit = "0.20.0+26.4"
 
 # Paper (server plugins compile against paper-api; runs use the pinned server build)
 paper-api = "26.4.build.50-alpha"
