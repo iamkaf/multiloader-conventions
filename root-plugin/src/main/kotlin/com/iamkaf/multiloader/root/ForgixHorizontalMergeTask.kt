@@ -34,6 +34,10 @@ abstract class ForgixHorizontalMergeTask @Inject constructor(
     @get:Input
     abstract val minecraftVersion: org.gradle.api.provider.Property<String>
 
+    /** Relocated merges give each loader its own mixin configs before Forgix runs. */
+    @get:Input
+    abstract val splitMixinConfigs: org.gradle.api.provider.Property<Boolean>
+
     @get:InputFile
     @get:Optional
     @get:PathSensitive(PathSensitivity.NONE)
@@ -73,6 +77,11 @@ abstract class ForgixHorizontalMergeTask @Inject constructor(
             require(source.isFile) { "Missing $loader input jar for ${minecraftVersion.get()}: $source" }
             val disposable = workDir.resolve("$loader.jar")
             Files.copy(source.toPath(), disposable.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            if (splitMixinConfigs.get()) {
+                HorizontalMixinConfigs.split(disposable, loader).forEach { (from, to) ->
+                    logger.info("[Horizontal Merge] Gave $loader its own mixin config $from -> $to")
+                }
+            }
             disposable
         }
 

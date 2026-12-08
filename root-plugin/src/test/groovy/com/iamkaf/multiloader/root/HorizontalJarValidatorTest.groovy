@@ -119,6 +119,61 @@ class HorizontalJarValidatorTest extends Specification {
         validate(merged, fixture.sources, HorizontalMergeTier.UNSTABLE_RELOCATED)
     }
 
+    def "unsafe validation rejects one loader's relocated config shared by every loader"() {
+        given: 'Forgix skipped its config split, so Fabric and Forge load the NeoForge config and its copies'
+        def fixture = unsafeFixture()
+        def entries = new LinkedHashMap<String, byte[]>(fixture.mergedEntries)
+        ['fabric', 'forge', 'neoforge'].each { entries.remove("common.mixins_${it}.json".toString()) }
+        entries['common.mixins.json'] = mixinConfig('com.example.mixin', 'CommonMixin_neoforge')
+        entries['fabric.mod.json'] = fabricMetadata("${MOD_ID}_fabric", 'common.mixins.json', 'example_fabric.accesswidener', 'com.example.FabricMain_fabric')
+        entries['META-INF/mods.toml'] = tomlMetadata("${MOD_ID}_forge", null)
+        entries['META-INF/MANIFEST.MF'] = bytes('Manifest-Version: 1.0\r\nMixinConfigs: common.mixins.json\r\n\r\n')
+        entries['META-INF/neoforge.mods.toml'] = tomlMetadata(MOD_ID, 'common.mixins.json')
+
+        when:
+        validate(jar('unsafe-shared-config.jar', entries), fixture.sources, HorizontalMergeTier.UNSTABLE_RELOCATED)
+
+        then:
+        def error = thrown(GradleException)
+        error.message.contains("Mixin from common.mixins.json loads neoforge's com.example.mixin.CommonMixin_neoforge for fabric")
+        error.message.contains("Mixin from common.mixins.json loads neoforge's com.example.mixin.CommonMixin_neoforge for forge")
+        !error.message.contains('for neoforge')
+    }
+
+    def "splitting gives each loader its own mixin configs and repoints its metadata"() {
+        given:
+        def fabric = jar('split-fabric.jar', [
+            'fabric.mod.json': bytes('{"id":"examplemod","mixins":["common.mixins.json",{"config":"fabric.mixins.json","environment":"client"}]}'),
+            'common.mixins.json': mixinConfig('com.example.mixin', 'CommonMixin'),
+            'fabric.mixins.json': mixinConfig('com.example.mixin', 'FabricMixin'),
+        ])
+        def forge = jar('split-forge.jar', [
+            'META-INF/MANIFEST.MF': bytes('Manifest-Version: 1.0\r\nMixinConfigs: common.mixins.json\r\n\r\n'),
+            'META-INF/mods.toml': tomlMetadata(MOD_ID, null),
+            'common.mixins.json': mixinConfig('com.example.mixin', 'CommonMixin'),
+        ])
+        def neoForge = jar('split-neoforge.jar', [
+            'META-INF/neoforge.mods.toml': tomlMetadata(MOD_ID, 'common.mixins.json'),
+            'common.mixins.json': mixinConfig('com.example.mixin', 'CommonMixin'),
+        ])
+
+        when:
+        def fabricRenames = HorizontalMixinConfigs.INSTANCE.split(fabric, 'fabric')
+        HorizontalMixinConfigs.INSTANCE.split(forge, 'forge')
+        HorizontalMixinConfigs.INSTANCE.split(neoForge, 'neoforge')
+
+        then:
+        fabricRenames == ['common.mixins.json': 'common.mixins_fabric.json', 'fabric.mixins.json': 'fabric.mixins_fabric.json']
+        def fabricEntries = read(fabric)
+        !fabricEntries.containsKey('common.mixins.json')
+        fabricEntries['common.mixins_fabric.json'] == mixinConfig('com.example.mixin', 'CommonMixin')
+        text(fabricEntries, 'fabric.mod.json').contains('"mixins":["common.mixins_fabric.json",{"config":"fabric.mixins_fabric.json"')
+        text(read(forge), 'META-INF/MANIFEST.MF').contains('MixinConfigs: common.mixins_forge.json')
+        read(forge).containsKey('common.mixins_forge.json')
+        text(read(neoForge), 'META-INF/neoforge.mods.toml').contains('config = "common.mixins_neoforge.json"')
+        read(neoForge).containsKey('common.mixins_neoforge.json')
+    }
+
     def "policy requires an acknowledgement for each unsafe version"() {
         expect:
         HorizontalMergePolicy.INSTANCE.requireSupported('26.1.2', [] as Set) == HorizontalMergeTier.STABLE
@@ -245,13 +300,24 @@ class HorizontalJarValidatorTest extends Specification {
     }
 
     private static byte[] tomlMetadata(String id, String mixin) {
+        def mixins = mixin == null ? '' : """[[mixins]]
+config = "${mixin}"
+"""
         bytes("""modLoader = "javafml"
 loaderVersion = "[1,)"
 [[mods]]
 modId = "${id}"
-[[mixins]]
-config = "${mixin}"
-""")
+${mixins}""")
+    }
+
+    private static Map<String, byte[]> read(File jar) {
+        new java.util.zip.ZipFile(jar).withCloseable { zip ->
+            zip.entries().toList().collectEntries { [(it.name): zip.getInputStream(it).bytes] }
+        }
+    }
+
+    private static String text(Map<String, byte[]> entries, String path) {
+        new String(entries[path], StandardCharsets.UTF_8)
     }
 
     private static byte[] mixinConfig(String packageName, String mixin) {
