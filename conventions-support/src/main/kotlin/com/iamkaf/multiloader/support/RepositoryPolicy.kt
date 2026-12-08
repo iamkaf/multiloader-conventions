@@ -4,8 +4,13 @@ import org.gradle.api.Project
 import org.gradle.api.artifacts.dsl.RepositoryHandler
 import org.gradle.api.credentials.HttpHeaderCredentials
 import org.gradle.api.publish.PublishingExtension
+import org.gradle.api.publish.maven.tasks.PublishToMavenRepository
 import org.gradle.authentication.http.HttpHeaderAuthentication
 import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
 
 object RepositoryPolicy {
     fun configureProjectRepositories(project: Project) {
@@ -73,6 +78,40 @@ object RepositoryPolicy {
             forRepositories(local, kaf)
             filter {
                 includeGroupByRegex("com\\.iamkaf(\\..*)?")
+            }
+        }
+    }
+
+    /** Kaf Maven's releases, read through workers.dev: the kaf.sh zone challenges CI's HTTP clients. */
+    private const val KAF_MAVEN_RELEASES = "https://maven.iamkaf.workers.dev/releases"
+
+    /** Where Kaf Maven keeps a release's POM, or null for a snapshot, which is published every time. */
+    fun publishedPomUrl(groupId: String, artifactId: String, version: String): String? =
+        if (version.endsWith("-SNAPSHOT")) null
+        else "$KAF_MAVEN_RELEASES/${groupId.replace('.', '/')}/$artifactId/$version/$artifactId-$version.pom"
+
+    /**
+     * Skips publishing a release Kaf Maven already holds. Releases are immutable there and rebuilt jars
+     * are not byte-identical, so publishing again after a partial failure would be refused with a 409.
+     * If Kaf Maven can't be asked, the task publishes as usual.
+     */
+    fun skipPublishedReleases(project: Project) {
+        project.tasks.withType(PublishToMavenRepository::class.java).configureEach {
+            onlyIf("the release is not on Kaf Maven yet") {
+                val task = it as PublishToMavenRepository
+                val publication = task.publication
+                val url = publication.takeIf { task.repository.name == "KafMaven" }
+                    ?.let { pub -> publishedPomUrl(pub.groupId, pub.artifactId, pub.version) }
+                    ?: return@onlyIf true
+                val published = runCatching {
+                    HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
+                        .send(
+                            HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(20)).GET().build(),
+                            HttpResponse.BodyHandlers.discarding(),
+                        ).statusCode() == 200
+                }.getOrDefault(false)
+                if (published) task.logger.lifecycle("${publication.artifactId} ${publication.version} is already on Kaf Maven; skipping it.")
+                !published
             }
         }
     }
