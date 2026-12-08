@@ -14,10 +14,11 @@ runs:
           exit 0
         fi
         cache=https://minecraft-build-cache.iamkaf.workers.dev
-        oidc=$(curl -sS --fail-with-body -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-          "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=minecraft-build-cache" | jq -er .value) &&
-        token=$(curl -sS --fail-with-body -X POST -H "Authorization: Bearer $oidc" "$cache/token" | jq -er .token)
-        if [ $? -ne 0 ]; then
+        # GitHub runs this step with bash -e, so the requests sit in the if condition, where a failure
+        # falls back instead of ending the job.
+        if ! oidc=$(curl -sS --fail-with-body -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+          "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=minecraft-build-cache" | jq -er .value) ||
+          ! token=$(curl -sS --fail-with-body -X POST -H "Authorization: Bearer $oidc" "$cache/token" | jq -er .token); then
           echo "::warning::The build cache is unavailable; resolving from upstream repositories."
           exit 0
         fi
