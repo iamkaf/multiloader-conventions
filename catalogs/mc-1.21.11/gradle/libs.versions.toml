@@ -34,7 +34,7 @@ amber = "11.7.0+1.21.11"
 konfig = "0.10.3+1.21.11"
 
 # Liteminer
-liteminer = "3.4.2+1.21.11"
+liteminer = "3.5.0+1.21.11"
 
 # TeaKit
 teakit = "0.19.1+1.21.11"
