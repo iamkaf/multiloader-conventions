@@ -18,6 +18,13 @@ object HorizontalMergePolicy {
             else -> null
         }
 
+    fun canMerge(version: String, allowedUnstableVersions: Set<String>): Boolean =
+        when (tier(version)) {
+            HorizontalMergeTier.STABLE -> true
+            HorizontalMergeTier.UNSTABLE_RELOCATED -> version in allowedUnstableVersions
+            null -> false
+        }
+
     fun requireSupported(version: String, allowedUnstableVersions: Set<String>): HorizontalMergeTier =
         when (val tier = tier(version)) {
             HorizontalMergeTier.STABLE -> tier

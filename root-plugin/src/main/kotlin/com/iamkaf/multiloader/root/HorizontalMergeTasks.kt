@@ -37,7 +37,7 @@ object HorizontalMergeTasks {
             val plans = versionDirs
                 .filter { targetScope.includesVersion(it.name) }
                 .filter { configuredVersions.isEmpty() || it.name in configuredVersions }
-                .mapNotNull { dir -> planVersion(project, dir, targetScope, allowedUnstable) }
+                .mapNotNull { dir -> planVersion(project, dir, targetScope, allowedUnstable, configuredVersions.isNotEmpty()) }
 
             val mergeAll = project.tasks.register("mergeHorizontalJars") {
                 group = "horizontal artifacts"
@@ -105,6 +105,7 @@ object HorizontalMergeTasks {
         versionDir: File,
         targetScope: MultiloaderTargetScope,
         allowedUnstable: Set<String>,
+        listed: Boolean,
     ): HorizontalMergePlan? {
         val properties = RootVersionMatrix.versionMetadata(versionDir)
         val minecraftVersion = properties.getProperty("project.minecraft") ?: versionDir.name
@@ -130,6 +131,13 @@ object HorizontalMergeTasks {
             return null
         }
 
+        // Without a version list, the merge covers every version the policy can merge and skips the rest.
+        if (!listed && !HorizontalMergePolicy.canMerge(minecraftVersion, allowedUnstable)) {
+            root.logger.lifecycle(
+                "[Horizontal Merge] Skipping $minecraftVersion because it has no safe merge tier or acknowledgement.",
+            )
+            return null
+        }
         val tier = HorizontalMergePolicy.requireSupported(minecraftVersion, allowedUnstable)
         if (tier == HorizontalMergeTier.UNSTABLE_RELOCATED) {
             root.logger.warn(

@@ -21,7 +21,10 @@ open class MultiloaderArtifactsExtension @Inject constructor(objects: ObjectFact
         val enabled: Property<Boolean> =
             objects.property(Boolean::class.javaObjectType).convention(false)
 
-        /** Minecraft versions to merge. An empty set selects every version in the active target scope. */
+        /**
+         * Minecraft versions to merge, each of which must be mergeable. An empty set merges every version in the
+         * active target scope that is 26.1 or newer, or acknowledged with [acknowledgeUnsafeVersion].
+         */
         val versions: SetProperty<String> =
             objects.setProperty(String::class.java).convention(emptySet())
 

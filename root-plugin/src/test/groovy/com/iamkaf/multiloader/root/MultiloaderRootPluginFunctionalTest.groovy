@@ -200,6 +200,35 @@ tasks.register("verifyHorizontalWiring") {
         !graph.versions.find { it.name == '26.1.2' }.horizontal.enabled
     }
 
+    def "horizontal merge without a version list merges every mergeable version"() {
+        given:
+        new File(testProjectDir, 'build.gradle.kts') << '''
+
+multiloaderArtifacts {
+    horizontalMerge {
+        enabled.set(true)
+    }
+}
+'''.stripIndent()
+        configureArchiveProvider('fabric/26.1.2', 'fabric-2612.jar')
+        configureArchiveProvider('neoforge/26.1.2', 'neoforge-2612.jar')
+        configureArchiveProvider('fabric/26.2', 'fabric-provider.jar')
+        configureArchiveProvider('forge/26.2', 'forge-provider.jar')
+        configureArchiveProvider('neoforge/26.2', 'neoforge-provider.jar')
+
+        when:
+        def result = GradleRunner.create()
+            .withProjectDir(testProjectDir)
+            .withPluginClasspath()
+            .withArguments('printMultiloaderGraph', '--stacktrace')
+            .build()
+        def graph = extractGraph(result.output)
+
+        then:
+        graph.versions.find { it.name == '26.1.2' }.horizontal.planned
+        graph.versions.find { it.name == '26.2' }.horizontal.planned
+    }
+
     def "a published horizontal merge releases the merged jar in place of the loader jars"() {
         given:
         new File(testProjectDir, 'build.gradle.kts') << '''
