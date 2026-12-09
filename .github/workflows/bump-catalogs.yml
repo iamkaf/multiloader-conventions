@@ -1,0 +1,66 @@
+name: Bump catalogs
+run-name: Update ${{ inputs.library }} in the Minecraft catalogs
+
+on:
+  workflow_dispatch:
+    inputs:
+      library:
+        description: Library that released
+        required: true
+        type: choice
+        options: [amber, konfig, liteminer, teakit]
+      versions:
+        description: Versions it published, space separated, such as "11.8.0+26.4 11.8.0+1.21.1"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  # Pushes made with GITHUB_TOKEN start no workflows, so this run dispatches the publish itself.
+  actions: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Update and push the catalogs
+        id: bump
+        env:
+          LIBRARY: ${{ inputs.library }}
+          VERSIONS: ${{ inputs.versions }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # Several libraries can release at once; a rejected push starts again from the new main.
+          for attempt in 1 2 3 4 5; do
+            git fetch --quiet origin main
+            git reset --quiet --hard origin/main
+            # shellcheck disable=SC2086 # VERSIONS is a list.
+            message=$(python3 scripts/bump-catalogs.py "$LIBRARY" $VERSIONS)
+            if [ -z "$message" ]; then
+              echo "The catalogs already use these versions."
+              echo "pushed=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            git commit --quiet --all --message "$message"
+            if git push origin HEAD:main; then
+              echo "pushed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep $((attempt * 5))
+          done
+          echo "::error::Could not push to main after five attempts."
+          exit 1
+
+      - name: Publish the changed catalogs
+        if: steps.bump.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run publish-catalogs.yml --repo "$GITHUB_REPOSITORY" --ref main -f changed_only=true

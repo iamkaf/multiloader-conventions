@@ -11,10 +11,17 @@ on:
     paths:
       - 'catalogs/**'
       - '.github/workflows/publish-catalogs.yml'
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      changed_only:
+        description: Publish only the catalogs changed since the last successful publish
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  # A changed-only publish finds the last successful run.
+  actions: read
   # Each publish trades GitHub's OIDC token for a Kaf Maven publish token.
   id-token: write
 
@@ -36,12 +43,28 @@ jobs:
 
       - name: Detect changed catalogs
         id: changed
+        env:
+          CHANGED_ONLY: ${{ inputs.changed_only }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
 
+          full_dispatch=false
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "$CHANGED_ONLY" != "true" ]; then
+            full_dispatch=true
+          fi
+
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             base="${{ github.event.pull_request.base.sha }}"
+          elif [ "$CHANGED_ONLY" = "true" ]; then
+            # A newer dispatch replaces a pending one, so diff against the last publish that ran.
+            base=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow publish-catalogs.yml \
+              --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
+            if [ -z "$base" ]; then
+              full_dispatch=true
+              base=HEAD
+            fi
           else
             base="${{ github.event.before }}"
           fi
@@ -62,7 +85,7 @@ jobs:
               && ! git cat-file -e "$base:catalogs/settings.gradle" 2>/dev/null; then
             initial_import=true
             projects=("${all_projects[@]}")
-          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] \
+          elif [ "$full_dispatch" = "true" ] \
               || git diff --name-only "$base"...HEAD \
                 | grep -Eq '^(catalogs/(build\.gradle|settings\.gradle|gradle\.properties)|\.github/workflows/publish-catalogs\.yml)$'; then
             projects=("${all_projects[@]}")
@@ -142,12 +165,15 @@ jobs:
       - name: Publish changed catalogs to KafMaven
         env:
           EVENT_NAME: ${{ github.event_name }}
+          CHANGED_ONLY: ${{ inputs.changed_only }}
           PROJECTS: ${{ needs.plan.outputs.projects }}
         shell: bash
         run: |
           set -euo pipefail
           for project in $PROJECTS; do
-            if [ "$project" = "build-tools" ] && [ "$EVENT_NAME" != "workflow_dispatch" ]; then
+            # build-tools publishes only from a full manual dispatch.
+            if [ "$project" = "build-tools" ] \
+                && { [ "$EVENT_NAME" != "workflow_dispatch" ] || [ "$CHANGED_ONLY" = "true" ]; }; then
               continue
             fi
             ./gradlew -p catalogs --no-daemon --stacktrace \
