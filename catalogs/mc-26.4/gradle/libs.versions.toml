@@ -29,7 +29,7 @@ forge-config-api-port-fabric = "null"
 forge-config-api-port-forge = "null"
 
 # Amber
-amber = "11.8.0+26.4"
+amber = "11.9.0+26.4"
 
 # Konfig
 konfig = "0.11.0+26.4"
