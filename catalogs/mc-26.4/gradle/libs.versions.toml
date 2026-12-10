@@ -32,7 +32,7 @@ forge-config-api-port-forge = "null"
 amber = "11.9.0+26.4"
 
 # Konfig
-konfig = "0.11.0+26.4"
+konfig = "0.12.0+26.4"
 
 # Liteminer
 liteminer = "4.8.0+26.4"
