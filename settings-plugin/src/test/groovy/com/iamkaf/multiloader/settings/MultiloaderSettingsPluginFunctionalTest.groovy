@@ -243,6 +243,25 @@ tasks.register("printCatalogs") {
         result.output.contains('CATALOGS libs, libsMc263')
     }
 
+    def "the TeaKit plugin version comes from the TeaKit wrapper pin"() {
+        given:
+        new File(testProjectDir, 'teakitw').text = '''#!/usr/bin/env sh
+TEAKIT_RUNNER_PINNED_VERSION="9.8.7"
+'''.stripIndent()
+        new File(testProjectDir, 'build.gradle.kts').text = '''
+plugins {
+    id("com.iamkaf.teakit")
+}
+'''.stripIndent()
+
+        when:
+        // Offline resolution fails, and the failure names the version the settings plugin requested.
+        def result = runner('help', '--offline').buildAndFail()
+
+        then:
+        result.output.contains("id: 'com.iamkaf.teakit', version: '9.8.7'")
+    }
+
     private void writeVersion(String version, String loaders) {
         def file = new File(testProjectDir, "versions/${version}/gradle.properties")
         file.parentFile.mkdirs()

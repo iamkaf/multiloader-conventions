@@ -59,6 +59,8 @@ class MultiloaderSettingsPlugin : Plugin<Settings> {
             .version(BuildToolsVersions.required("neoforgeLegacyForgePlugin"))
         plugins.id("net.minecraftforge.gradle")
             .version(BuildToolsVersions.required("forgeGradlePlugin"))
+        // The TeaKit plugin runs the same runner as ./teakitw, so the wrapper pin is the only TeaKit runner version.
+        teakitWrapperVersion(settings.settingsDir)?.let { plugins.id("com.iamkaf.teakit").version(it) }
 
         if (!conventionsVersion.isNullOrBlank()) {
             listOf(
@@ -75,6 +77,13 @@ class MultiloaderSettingsPlugin : Plugin<Settings> {
                 plugins.id(id).version(conventionsVersion)
             }
         }
+    }
+
+    private fun teakitWrapperVersion(rootDir: File): String? {
+        val wrapper = File(rootDir, "teakitw")
+        if (!wrapper.isFile) return null
+        return TEAKIT_WRAPPER_PIN.find(wrapper.readText())?.groupValues?.get(1)
+            ?: throw IllegalStateException("teakitw has no TEAKIT_RUNNER_PINNED_VERSION")
     }
 
     private fun applySettingsPlugins(settings: Settings) {
@@ -222,4 +231,8 @@ class MultiloaderSettingsPlugin : Plugin<Settings> {
 
     private fun catalogCoordinate(props: Properties, mcVersion: String): String =
         SettingsVersionMatrix.catalogCoordinate(props, mcVersion)
+
+    private companion object {
+        val TEAKIT_WRAPPER_PIN = Regex("""^TEAKIT_RUNNER_PINNED_VERSION="([^"]+)"""", RegexOption.MULTILINE)
+    }
 }

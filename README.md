@@ -194,6 +194,11 @@ The TeaKit player driver is not published on mod platforms, so
 uses `include`, NeoForge uses `jarJar`, and Forge gets a generated
 `META-INF/jarjar/metadata.json`, because ForgeGradle has no jar-in-jar support.
 
+A repository with a TeaKit wrapper applies `id("com.iamkaf.teakit")` without a
+version. The settings plugin reads the runner version from
+`TEAKIT_RUNNER_PINNED_VERSION` in `teakitw`, so `./teakitw` and the Gradle tasks
+always run the same runner.
+
 An explicit `false` switch overrides publication metadata. The shared version
 catalog only supplies coordinates. Its presence does not add any library to
 compile or runtime classpaths.
