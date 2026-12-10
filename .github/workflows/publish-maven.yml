@@ -25,6 +25,10 @@ on:
         description: Publish the Common artifact of each version.
         type: boolean
         default: true
+      selection:
+        description: Each Minecraft version with its own loaders, such as "1.20.1:forge,1.21.1:common+fabric+neoforge" (common publishes the Common artifact). When set, it replaces versions, loaders, and common.
+        type: string
+        default: ''
       working-directory:
         description: Directory of the Gradle build, for repositories that keep it below the root.
         type: string
@@ -43,7 +47,7 @@ jobs:
       run:
         working-directory: ${{ inputs.working-directory }}
     outputs:
-      versions: ${{ steps.set-versions.outputs.versions }}
+      targets: ${{ steps.set-versions.outputs.targets }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,6 +60,8 @@ jobs:
         env:
           VERSIONS: ${{ inputs.versions }}
           LOADERS: ${{ inputs.loaders }}
+          COMMON: ${{ inputs.common }}
+          SELECTION: ${{ inputs.selection }}
           WORKDIR: ${{ inputs.working-directory }}
         run: |
           set -euo pipefail
@@ -63,23 +69,41 @@ jobs:
           [[ "$VERSIONS" =~ ^[A-Za-z0-9._,-]*$ ]] || { echo "versions has unexpected characters" >&2; exit 1; }
           [[ "$LOADERS" =~ ^[a-z,]*$ ]] || { echo "loaders has unexpected characters" >&2; exit 1; }
 
-          if [ -n "$VERSIONS" ]; then
-            IFS=',' read -ra selected <<< "$VERSIONS"
-            for version in "${selected[@]}"; do
+          # Without a selection, versions, loaders, and common become one: every listed version
+          # (all when empty) with the same loaders (every enabled loader when empty).
+          if [ -z "$SELECTION" ]; then
+            if [ -n "$VERSIONS" ]; then
+              versions=$(tr ',' '\n' <<< "$VERSIONS")
+            else
+              versions=$(find versions -mindepth 2 -maxdepth 2 -type f -name gradle.properties -printf '%h\n' | xargs -r -n1 basename | sort -V)
+            fi
+            pairs=()
+            for version in $versions; do
               [ -f "versions/$version/gradle.properties" ] || { echo "Unknown version: $version" >&2; exit 1; }
+              loaders=${LOADERS:-$(sed -nE 's/^project\.enabled-loaders=(.*)$/\1/p' "versions/$version/gradle.properties" | head -n1 | tr -d '[:space:]')}
+              [ "$COMMON" != true ] || loaders="common,$loaders"
+              loaders=${loaders%,}
+              pairs+=("$version:${loaders//,/+}")
             done
-            versions=$(printf '%s\n' "${selected[@]}")
-          else
-            versions=$(find versions -mindepth 2 -maxdepth 2 -type f -name gradle.properties -printf '%h\n' | xargs -r -n1 basename | sort -V)
+            SELECTION=$(IFS=,; echo "${pairs[*]}")
           fi
 
-          versions_json=$(printf '%s\n' "$versions" | jq -R -s -c 'split("\n") | map(select(length > 0))')
-          echo "versions=$versions_json" >> "$GITHUB_OUTPUT"
-          echo "Publishing versions: $versions_json"
+          pair_pattern='[A-Za-z0-9._-]+:[a-z]+(\+[a-z]+)*'
+          [[ -z "$SELECTION" || "$SELECTION" =~ ^$pair_pattern(,$pair_pattern)*$ ]] || { echo "selection is not version:loader+loader,..." >&2; exit 1; }
+          targets='[]'
+          IFS=',' read -ra pairs <<< "$SELECTION"
+          for pair in "${pairs[@]}"; do
+            version=${pair%%:*}
+            loaders=${pair#*:}
+            [ -f "versions/$version/gradle.properties" ] || { echo "Unknown version: $version" >&2; exit 1; }
+            targets=$(jq -c --arg version "$version" --arg loaders "${loaders//+/,}" '. + [{version: $version, loaders: $loaders}]' <<< "$targets")
+          done
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+          echo "Publishing: $targets"
 
   publish:
     needs: select-versions
-    if: needs.select-versions.outputs.versions != '[]'
+    if: needs.select-versions.outputs.targets != '[]'
     runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 60
     defaults:
@@ -87,7 +111,7 @@ jobs:
         working-directory: ${{ inputs.working-directory }}
     strategy:
       matrix:
-        version: ${{ fromJson(needs.select-versions.outputs.versions) }}
+        include: ${{ fromJson(needs.select-versions.outputs.targets) }}
       fail-fast: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -162,8 +186,7 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ matrix.version }}
-          LOADERS: ${{ inputs.loaders }}
-          COMMON: ${{ inputs.common }}
+          LOADERS: ${{ matrix.loaders }}
         run: |
           set -euo pipefail
           chmod +x gradlew
@@ -171,9 +194,9 @@ jobs:
           enabled=$(sed -nE 's/^project\.enabled-loaders=(.*)$/\1/p' "versions/$VERSION/gradle.properties" | head -n1 | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | sed '/^$/d')
           tasks=()
           selected=()
-          [ "$COMMON" != true ] || tasks+=(":common:$VERSION:publishAllPublicationsToKafMavenRepository")
+          [[ ",$LOADERS," != *",common,"* ]] || tasks+=(":common:$VERSION:publishAllPublicationsToKafMavenRepository")
           for loader in $enabled; do
-            if [ -z "$LOADERS" ] || [[ ",$LOADERS," == *",$loader,"* ]]; then
+            if [[ ",$LOADERS," == *",$loader,"* ]]; then
               tasks+=(":$loader:$VERSION:publishAllPublicationsToKafMavenRepository")
               selected+=("$loader")
             fi

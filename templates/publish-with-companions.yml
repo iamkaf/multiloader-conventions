@@ -25,6 +25,10 @@ on:
         required: false
         type: boolean
         default: true
+      selection:
+        description: Each Minecraft version with its own loaders, such as 1.20.1:forge,1.21.1:common+fabric+neoforge. Replaces versions, loaders, and common.
+        required: false
+        type: string
       build-id:
         description: Identifier the build host knows this run by. Leave blank by hand.
         required: false
@@ -87,4 +91,5 @@ jobs:
       versions: ${{ inputs.versions }}
       loaders: ${{ inputs.loaders }}
       common: ${{ inputs.common }}
+      selection: ${{ inputs.selection }}
       working-directory: REPLACE_WITH_GRADLE_BUILD_DIRECTORY
