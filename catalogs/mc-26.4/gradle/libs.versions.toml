@@ -18,8 +18,8 @@ c2me-fabric = "null"
 neoforge = "26.4.0.0-beta"
 c2me-neoforge = "null"
 
-# Forge (no 26.4 build yet)
-forge = "null"
+# Forge
+forge = "26.4-67.0.0"
 
 # Libraries
 mixin = "0.8.5"
