@@ -19,7 +19,7 @@ neoforge = "26.4.0.8-beta"
 c2me-neoforge = "null"
 
 # Forge
-forge = "26.4-67.0.0"
+forge = "26.4-67.0.1"
 
 # Libraries
 mixin = "0.8.5"
