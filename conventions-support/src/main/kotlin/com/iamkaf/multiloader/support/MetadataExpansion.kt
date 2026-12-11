@@ -39,7 +39,7 @@ object MetadataExpansion {
             "neoforge_version" to context.versionOrNull(catalog, "neoforge"),
             "neoforge_icon_key" to neoForgeIconKey(minecraftVersion),
             "neoforge_loader_version_range" to context.optionalProperty("mod.neoforge-loader-range"),
-            "forge_version" to context.versionOrNull(catalog, "forge"),
+            "forge_version" to forgeModVersion(minecraftVersion, context.versionOrNull(catalog, "forge")),
             "forge_loader_version_range" to context.optionalProperty("mod.forge-loader-range"),
             "amber_version" to context.versionOrNull(catalog, "amber"),
             "amber_version_range" to belowNextMajor(loader, context.versionOrNull(catalog, "amber")),
@@ -80,7 +80,10 @@ object MetadataExpansion {
             "description" to FlatProjectAccess.optionalProperty(project, "mod.description"),
             "neoforge_version" to FlatProjectAccess.optionalVersionAlias(project, "neoforge"),
             "neoforge_loader_version_range" to FlatProjectAccess.optionalProperty(project, "mod.neoforge-loader-range"),
-            "forge_version" to FlatProjectAccess.optionalVersionAlias(project, "forge"),
+            "forge_version" to forgeModVersion(
+                FlatProjectAccess.versionAlias(project, "minecraft"),
+                FlatProjectAccess.optionalVersionAlias(project, "forge"),
+            ),
             "forge_loader_version_range" to FlatProjectAccess.optionalProperty(project, "mod.forge-loader-range"),
             "amber_version" to FlatProjectAccess.optionalVersionAlias(project, "amber"),
             "konfig_version" to FlatProjectAccess.optionalVersionAlias(project, "konfig"),
@@ -92,6 +95,13 @@ object MetadataExpansion {
             "pack_minmax" to VersionPolicy.resourcePackMinMaxSnippet(FlatProjectAccess.versionAlias(project, "minecraft")),
             "pack_description" to "${FlatProjectAccess.requiredProperty(project, "mod.name")} resources",
         )
+
+    /**
+     * Forge reports its own mod version without the Minecraft prefix (67.0.2, not 26.4-67.0.2). A range floored at
+     * the artifact version compares 67 against 26 and admits every Forge build, so drop the prefix.
+     */
+    fun forgeModVersion(minecraftVersion: String, artifactVersion: String?): String? =
+        artifactVersion?.removePrefix("$minecraftVersion-")
 
     fun neoForgeIconKey(minecraftVersion: String): String =
         if (VersionPolicy.isMinecraftVersionAtLeast(minecraftVersion, "26.3")) "iconFile" else "logoFile"

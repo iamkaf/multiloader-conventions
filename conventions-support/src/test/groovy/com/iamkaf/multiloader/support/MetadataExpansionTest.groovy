@@ -22,6 +22,18 @@ class MetadataExpansionTest extends Specification {
         '26.4'   | 'iconFile'
     }
 
+    def "Forge dependency floors use the version Forge reports at runtime"() {
+        expect:
+        MetadataExpansion.INSTANCE.forgeModVersion(minecraft, artifact) == version
+
+        where:
+        minecraft | artifact          | version
+        '26.4'    | '26.4-67.0.2'     | '67.0.2'
+        '1.17.1'  | '1.17.1-37.1.1'   | '37.1.1'
+        '1.20.1'  | '47.4.16'         | '47.4.16'
+        '26.4'    | null              | null
+    }
+
     def "Forge and NeoForge get a capped Maven range from a Fabric-style floor"() {
         expect:
         MetadataExpansion.INSTANCE.mavenMinecraftRange(configured) == range
