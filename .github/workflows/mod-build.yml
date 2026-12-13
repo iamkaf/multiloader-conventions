@@ -122,6 +122,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ github.event.repository.name }}-${{ matrix.name }}
+          retention-days: 3
           path: ${{ matrix.artifacts }}
           if-no-files-found: error
 
@@ -130,6 +131,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ github.event.repository.name }}-${{ matrix.version }}-horizontal
+          retention-days: 3
           path: build/libs/horizontal/${{ matrix.version }}/*.jar
           if-no-files-found: error
 
@@ -138,6 +140,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ github.event.repository.name }}-${{ matrix.version }}-tests
+          retention-days: 3
           path: |
             common/versions/${{ matrix.version }}/build/reports/tests/
             common/versions/${{ matrix.version }}/build/test-results/
