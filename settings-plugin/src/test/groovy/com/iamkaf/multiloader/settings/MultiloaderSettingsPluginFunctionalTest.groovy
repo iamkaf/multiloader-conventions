@@ -262,6 +262,56 @@ plugins {
         result.output.contains("id: 'com.iamkaf.teakit', version: '9.8.7'")
     }
 
+    def "catalog overrides replace a Stonecutter line's versions and the aliases that use them"() {
+        given:
+        printCatalogVersions()
+
+        when:
+        def result = runner('printCatalogVersions', '-PcatalogOverrides=26.2:forge=26.2-99.0.0,neoforge=26.2.0.999').build()
+
+        then:
+        result.output.contains('libsMc262 forge=26.2-99.0.0')
+        result.output.contains('libsMc262 neoforge=26.2.0.999')
+        result.output.contains('libsMc262 library forge=26.2-99.0.0')
+    }
+
+    def "catalog overrides leave other lines and other versions unchanged"() {
+        given:
+        printCatalogVersions()
+
+        when:
+        def pinned = catalogLines(runner('printCatalogVersions').build().output)
+        def overridden = catalogLines(runner('printCatalogVersions', '-PcatalogOverrides=26.2:forge=26.2-99.0.0').build().output)
+
+        then:
+        pinned.any { it.startsWith('libsMc2612 forge=') }
+        overridden.findAll { it.startsWith('libsMc2612 ') } == pinned.findAll { it.startsWith('libsMc2612 ') }
+        overridden.contains(pinned.find { it.startsWith('libsMc262 fabric-loader=') })
+        overridden.contains('libsMc262 forge=26.2-99.0.0')
+        !pinned.contains('libsMc262 forge=26.2-99.0.0')
+    }
+
+    def "catalog overrides apply to the flat libs catalog through a system property"() {
+        given:
+        new File(testProjectDir, 'versions').deleteDir()
+        new File(testProjectDir, 'gradle.properties') << 'project.minecraft=26.2\n'
+        printCatalogVersions()
+
+        when:
+        def result = runner('printCatalogVersions', '-Dorg.gradle.project.catalogOverrides=26.2:forge=26.2-99.0.0').build()
+
+        then:
+        result.output.contains('libs forge=26.2-99.0.0')
+    }
+
+    def "a malformed catalog override fails in settings"() {
+        when:
+        def result = runner('projects', '-PcatalogOverrides=26.2:forge').buildAndFail()
+
+        then:
+        result.output.contains("Invalid catalogOverrides '26.2:forge'")
+    }
+
     private void writeVersion(String version, String loaders) {
         def file = new File(testProjectDir, "versions/${version}/gradle.properties")
         file.parentFile.mkdirs()
@@ -271,6 +321,26 @@ project.version=9.9.9+${version}
 project.java=25
 project.enabled-loaders=${loaders}
 """.stripIndent()
+    }
+
+    private void printCatalogVersions() {
+        new File(testProjectDir, 'build.gradle.kts') << '''
+tasks.register("printCatalogVersions") {
+    val catalogs = project.extensions.getByType<VersionCatalogsExtension>()
+    val lines = catalogs.catalogNames.sorted().flatMap { name ->
+        val catalog = catalogs.named(name)
+        listOf("forge", "neoforge", "fabric-loader").map { "$name $it=${catalog.findVersion(it).get().requiredVersion}" } +
+            "$name library forge=${catalog.findLibrary("forge").get().get().version}"
+    }
+    doLast { lines.forEach { println("CATALOG $it") } }
+}
+'''.stripIndent()
+    }
+
+    private static List<String> catalogLines(String output) {
+        output.readLines()
+            .findAll { it.startsWith('CATALOG ') }
+            .collect { it.substring('CATALOG '.length()) }
     }
 
     private GradleRunner runner(String... args) {
