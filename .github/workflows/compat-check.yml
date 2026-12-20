@@ -1,0 +1,141 @@
+name: Check compatibility
+
+# Builds and tests one Minecraft version against newer dependency versions than its catalog pins,
+# such as a new loader build, without changing the mod.
+on:
+  workflow_call:
+    inputs:
+      minecraft:
+        description: Minecraft version from versions/<version>.
+        type: string
+        required: true
+      loaders:
+        description: Comma-separated loaders to check.
+        type: string
+        required: true
+      overrides:
+        description: Comma-separated catalog versions to use instead of the pinned ones, such as forge=26.4-67.0.8. Empty checks the pinned versions.
+        type: string
+        default: ''
+      teakit-runner:
+        description: Existing TeaKit integration, gradle or wrapper, or none to omit runtime tests.
+        type: string
+        default: none
+      runner:
+        description: Runner label for every job, such as a third-party runner for private repositories. Empty uses ubuntu-latest.
+        type: string
+        default: ''
+
+# The caller must grant the same: a called workflow gets no more than its caller.
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  plan:
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    outputs:
+      java: ${{ steps.select.outputs.java }}
+      loaders: ${{ steps.select.outputs.loaders }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: plan
+        uses: iamkaf/multiloader-conventions/.github/actions/plan-mod-build@3b23250b06265c3d56a76a529c59d91e61b360b6
+        with:
+          common-task: none
+      - id: select
+        shell: bash
+        env:
+          CANARY: ${{ steps.plan.outputs.canary }}
+          REST: ${{ steps.plan.outputs.rest }}
+          MC_VERSION: ${{ inputs.minecraft }}
+          LOADERS: ${{ inputs.loaders }}
+          OVERRIDES: ${{ inputs.overrides }}
+          TEAKIT_RUNNER: ${{ inputs.teakit-runner }}
+        run: |
+          set -euo pipefail
+          pair='[A-Za-z0-9._-]+=[A-Za-z0-9._+-]+'
+          if [ -n "$OVERRIDES" ] && ! [[ "$OVERRIDES" =~ ^$pair(,$pair)*$ ]]; then
+            echo "::error::overrides must be key=version pairs separated by commas: $OVERRIDES"
+            exit 1
+          fi
+          case "$TEAKIT_RUNNER" in
+            none|gradle|wrapper) ;;
+            *) echo "::error::teakit-runner must be gradle, wrapper, or none"; exit 1 ;;
+          esac
+          build=$(jq -cn --argjson canary "$CANARY" --argjson rest "$REST" --arg version "$MC_VERSION" \
+            '$canary + $rest | map(select(.version == $version)) | first // empty')
+          if [ -z "$build" ]; then
+            echo "::error::Minecraft $MC_VERSION has no versions/$MC_VERSION/gradle.properties"
+            exit 1
+          fi
+          enabled=$(jq -r .loaders <<< "$build")
+          loaders=$(jq -cn --arg requested "$LOADERS" '$requested | split(",") | map(gsub("^ +| +$"; "") | select(. != "")) | unique')
+          missing=$(jq -rn --argjson requested "$loaders" --arg enabled "$enabled" '$requested - ($enabled | split(",")) | join(", ")')
+          if [ "$loaders" = '[]' ] || [ -n "$missing" ]; then
+            echo "::error::Minecraft $MC_VERSION builds $enabled, so it cannot check: ${missing:-no loaders given}"
+            exit 1
+          fi
+          echo "java=$(jq -r .java <<< "$build")" >> "$GITHUB_OUTPUT"
+          echo "loaders=$loaders" >> "$GITHUB_OUTPUT"
+
+  check:
+    name: Check ${{ inputs.minecraft }}-${{ matrix.loader }}
+    needs: plan
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    # The build cache trades GitHub's OIDC token for its own, so callers grant id-token: write.
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        loader: ${{ fromJSON(needs.plan.outputs.loaders) }}
+    env:
+      # The build and TeaKit's nested Gradle runs both read the replaced catalog versions from here.
+      GRADLE_OPTS: ${{ inputs.overrides && format('-Dorg.gradle.project.catalogOverrides={0}:{1}', inputs.minecraft, inputs.overrides) || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
+        with:
+          distribution: temurin
+          java-version: ${{ needs.plan.outputs.java }}
+      - uses: gradle/actions/setup-gradle@3f131e8634966bd73d06cc69884922b02e6faf92 # v6.2.0
+        with:
+          cache-disabled: true
+
+      - name: Use the build cache
+        uses: iamkaf/multiloader-conventions/.github/actions/use-build-cache@fa3ba2d27511da5592f025d770065e26f538c961
+
+      - name: Build
+        shell: bash
+        env:
+          MC_VERSION: ${{ inputs.minecraft }}
+          LOADER: ${{ matrix.loader }}
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          log="$RUNNER_TEMP/gradle.log"
+          status=0
+          ./gradlew \
+            "-Pmultiloader.target.versions=$MC_VERSION" \
+            "-Pmultiloader.target.loaders=$LOADER" \
+            ":$LOADER:$MC_VERSION:build" --console=plain --max-workers="$(nproc)" 2>&1 | tee "$log" || status=$?
+          if [ "$status" -ne 0 ]; then
+            awk -v root="$PWD/" -v title="Check $MC_VERSION-$LOADER failed" '
+              /^\* Where:/ { getline; where = $0; i = index(where, root); if (i) where = substr(where, 1, i - 1) substr(where, i + length(root)) }
+              /^\* What went wrong:/ { getline; gsub(/%/, "%25"); print "::error title=" title "::" (where ? where ": " : "") $0; where = "" }
+            ' "$log"
+          fi
+          exit "$status"
+
+      - name: Run tests in Minecraft
+        if: inputs.teakit-runner != 'none'
+        uses: iamkaf/multiloader-conventions/.github/actions/run-teakit@91c268c7d0a7ca4157f221e1fadbd21dc1b4d62f
+        with:
+          runner: ${{ inputs.teakit-runner }}
+          version: ${{ inputs.minecraft }}
+          loader: ${{ matrix.loader }}
+          java: ${{ needs.plan.outputs.java }}

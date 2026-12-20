@@ -144,6 +144,11 @@ properties. `project.enabled-loaders` chooses the available loaders;
 `multiloader.target.versions` and `multiloader.target.loaders` can narrow the
 graph for a focused invocation.
 
+To build one Minecraft line against newer dependencies than its catalog pins,
+pass `catalogOverrides` as `<minecraft>:<key>=<version>[,<key>=<version>...]`,
+for example `-PcatalogOverrides=26.4:forge=26.4-67.0.8`. The
+[compatibility check workflow](templates/compat.yml) does this in CI.
+
 ## Consumer properties
 
 The core project identity is defined in `gradle.properties` (or in each

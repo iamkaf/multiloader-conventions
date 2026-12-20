@@ -99,17 +99,30 @@ class MultiloaderSettingsPlugin : Plugin<Settings> {
             .orElse(VersionPolicy.catalogCoordinate(mcVersion))
             .get()
 
-        settings.dependencyResolutionManagement.versionCatalogs.create("libs") {
-            from(catalogCoordinate)
-        }
-
         // A server plugin ships one jar for several Minecraft lines. Each line's catalog pins its server build.
-        pluginMinecraftVersions(settings).filter { it != mcVersion }.forEach { version ->
-            settings.dependencyResolutionManagement.versionCatalogs.create(VersionPolicy.catalogName(version)) {
-                from(VersionPolicy.catalogCoordinate(version))
+        val pluginCatalogs = pluginMinecraftVersions(settings).filter { it != mcVersion }.map { version ->
+            CatalogImport(VersionPolicy.catalogName(version), version, VersionPolicy.catalogCoordinate(version))
+        }
+        importCatalogs(settings, listOf(CatalogImport("libs", mcVersion, catalogCoordinate)) + pluginCatalogs)
+    }
+
+    private fun importCatalogs(settings: Settings, catalogs: List<CatalogImport>) {
+        val overrides = settings.providers.gradleProperty(CatalogOverrides.PROPERTY).orNull
+            ?.takeIf(String::isNotBlank)
+            ?.let { CatalogOverrides.parse(it, catalogs.map(CatalogImport::minecraft)) }
+
+        catalogs.forEach { catalog ->
+            settings.dependencyResolutionManagement.versionCatalogs.create(catalog.name) {
+                from(catalog.coordinate)
+                // Declared after from(), these replace the imported versions, and every alias that refers to them.
+                if (overrides != null && overrides.minecraft == catalog.minecraft) {
+                    overrides.versions.forEach { (alias, value) -> version(alias, value) }
+                }
             }
         }
     }
+
+    private data class CatalogImport(val name: String, val minecraft: String, val coordinate: String)
 
     private fun pluginMinecraftVersions(settings: Settings): List<String> =
         settings.providers.gradleProperty("plugin.minecraft-versions").orNull
@@ -121,12 +134,16 @@ class MultiloaderSettingsPlugin : Plugin<Settings> {
     private fun configureStonecutterDependencyResolution(settings: Settings, versionDirs: List<File>) {
         SettingsRepositoryPolicy.configureDependencyRepositories(settings)
 
-        versionDirs.forEach { dir ->
-            val catalogCoordinate = catalogCoordinate(versionMetadata(settings, dir), dir.name)
-            settings.dependencyResolutionManagement.versionCatalogs.create(VersionPolicy.catalogName(dir.name)) {
-                from(catalogCoordinate)
-            }
-        }
+        importCatalogs(
+            settings,
+            versionDirs.map { dir ->
+                CatalogImport(
+                    VersionPolicy.catalogName(dir.name),
+                    dir.name,
+                    catalogCoordinate(versionMetadata(settings, dir), dir.name),
+                )
+            },
+        )
     }
 
     private fun configureFlatRootName(settings: Settings) {
