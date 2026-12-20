@@ -38,7 +38,7 @@ konfig = "0.13.0+26.4.1"
 liteminer = "4.10.0+26.4.1"
 
 # TeaKit
-teakit = "0.23.0+26.4.1"
+teakit = "0.23.1+26.4.1"
 
 # Paper (server plugins compile against paper-api; runs use the pinned server build)
 paper-api = "26.4.build.50-alpha"
