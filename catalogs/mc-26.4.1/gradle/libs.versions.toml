@@ -29,13 +29,13 @@ forge-config-api-port-fabric = "null"
 forge-config-api-port-forge = "null"
 
 # Amber
-amber = "11.9.3+26.4.1"
+amber = "11.10.0+26.4.1"
 
 # Konfig
-konfig = "0.12.0+26.4.1"
+konfig = "0.13.0+26.4.1"
 
 # Liteminer
-liteminer = "4.9.0+26.4.1"
+liteminer = "4.10.0+26.4.1"
 
 # TeaKit
 teakit = "0.23.0+26.4.1"
