@@ -28,6 +28,7 @@ dependencyResolutionManagement {
             library("amber", "com.iamkaf.amber", "amber-common").versionRef("amber")
             library("amber-fabric", "com.iamkaf.amber", "amber-fabric").versionRef("amber")
             library("forge-config-api-port", "fuzs.forgeconfigapiport", "forgeconfigapiport-common").version("21.0.0")
+            library("liteminer", "com.iamkaf.liteminer", "liteminer-common").version("4.10.0+26.2")
         }
     }
 }
@@ -78,7 +79,7 @@ tasks = [":forge:26.2:runClient"]
 
         writeVersion('26.1.2', 'fabric,neoforge')
         writeVersion('26.2', 'fabric,forge,neoforge')
-        new File(testProjectDir, 'versions/26.2/gradle.properties') << 'dependencies.modrinth.required=amber,forge-config-api-port\n'
+        new File(testProjectDir, 'versions/26.2/gradle.properties') << 'dependencies.modrinth.required=amber,forge-config-api-port\ndependencies.modrinth.optional=liteminer,amber\n'
 
         createProject('common/26.1.2', 'graphmod-common', '26.1.2', '25', false)
         createProject('common/26.2', 'graphmod-common', '26.2', '25', false)
@@ -114,7 +115,8 @@ tasks = [":forge:26.2:runClient"]
         version2612.enabledLoaders == ['fabric', 'neoforge']
         version2612.dependencies == []
         version262.dependencies == [
-            [modrinth: 'amber', group: 'com.iamkaf.amber', version: '11.6.0+26.2', artifacts: [fabric: 'amber-fabric']],
+            [modrinth: 'amber', group: 'com.iamkaf.amber', version: '11.6.0+26.2', required: true, artifacts: [fabric: 'amber-fabric']],
+            [modrinth: 'liteminer', group: 'com.iamkaf.liteminer', version: '4.10.0+26.2', required: false, artifacts: [:]],
         ]
         version2612.horizontal == [
             enabled: false,

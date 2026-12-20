@@ -117,19 +117,22 @@ object BuildGraphReporter {
     }
 
     /**
-     * Kaf libraries this version requires on mod platforms, at the versions its resolved catalog pins.
+     * Kaf libraries this version depends on, at the versions its resolved catalog pins. Required ones
+     * players must download too; optional ones are integrations the build still compiles against.
      * Publishers check these against Modrinth and Kaf Maven, since a catalog published only to Maven
-     * local can pin a release that players cannot download.
+     * local can pin a release that players cannot download, and order builds after them.
      */
     private fun workspaceDependencies(project: Project, versionDir: File?, props: Properties): List<Map<String, Any?>> {
         val catalog = versionCatalog(project, versionDir) ?: return emptyList()
-        val required = (props.getProperty("dependencies.modrinth.required")
-            ?: optionalProjectProperty(project, "dependencies.modrinth.required"))
-            .orEmpty()
-            .split(",")
-            .map(String::trim)
-            .filter(String::isNotEmpty)
-        return required.mapNotNull { slug ->
+        fun slugs(name: String): List<String> =
+            (props.getProperty(name) ?: optionalProjectProperty(project, name))
+                .orEmpty()
+                .split(",")
+                .map(String::trim)
+                .filter(String::isNotEmpty)
+        val required = slugs("dependencies.modrinth.required")
+        val optional = slugs("dependencies.modrinth.optional").filter { it !in required }
+        return (required.map { it to true } + optional.map { it to false }).mapNotNull { (slug, isRequired) ->
             val library = catalog.findLibrary(slug).orElse(null)?.get() ?: return@mapNotNull null
             val version = library.versionConstraint.requiredVersion
             if (!library.module.group.startsWith("com.iamkaf.") || version.isEmpty()) return@mapNotNull null
@@ -137,6 +140,7 @@ object BuildGraphReporter {
                 "modrinth" to slug,
                 "group" to library.module.group,
                 "version" to version,
+                "required" to isRequired,
                 "artifacts" to knownLoaders.mapNotNull { loader ->
                     catalog.findLibrary("$slug-$loader").orElse(null)?.get()?.let { loader to it.module.name }
                 }.toMap(),
