@@ -109,6 +109,14 @@ jobs:
       - name: Use the build cache
         uses: iamkaf/multiloader-conventions/.github/actions/use-build-cache@fa3ba2d27511da5592f025d770065e26f538c961
 
+      # Downloads get their own step, so a network failure is retried and never reads as a broken mod.
+      - name: Download Minecraft and dependencies
+        uses: iamkaf/multiloader-conventions/.github/actions/download-files@05c9e5ad9afaf5b97039809cb77b4dab657c9d9d
+        with:
+          version: ${{ inputs.minecraft }}
+          loader: ${{ matrix.loader }}
+          teakit-runner: ${{ inputs.teakit-runner }}
+
       - name: Build
         shell: bash
         env:
@@ -133,9 +141,10 @@ jobs:
 
       - name: Run tests in Minecraft
         if: inputs.teakit-runner != 'none'
-        uses: iamkaf/multiloader-conventions/.github/actions/run-teakit@91c268c7d0a7ca4157f221e1fadbd21dc1b4d62f
+        uses: iamkaf/multiloader-conventions/.github/actions/run-teakit@05c9e5ad9afaf5b97039809cb77b4dab657c9d9d
         with:
           runner: ${{ inputs.teakit-runner }}
           version: ${{ inputs.minecraft }}
           loader: ${{ matrix.loader }}
           java: ${{ needs.plan.outputs.java }}
+          refresh-metadata: false
