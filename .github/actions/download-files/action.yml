@@ -1,0 +1,23 @@
+name: Download build files
+description: >-
+  Downloads what one Minecraft version and loader needs to build and run, and tries again when a download fails.
+  Nothing is compiled or tested here, so a broken mod still fails once, in its own step.
+inputs:
+  version:
+    description: Minecraft version to download.
+    required: true
+  loader:
+    description: Minecraft loader to download.
+    required: true
+  teakit-runner:
+    description: Existing TeaKit integration, gradle or wrapper. With none, the files Minecraft needs to run are left out.
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        MC_VERSION: ${{ inputs.version }}
+        LOADER: ${{ inputs.loader }}
+        TEAKIT_RUNNER: ${{ inputs.teakit-runner }}
+      run: python3 "$GITHUB_ACTION_PATH/download.py"

@@ -1,0 +1,57 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.process.ExecOperations
+
+import javax.inject.Inject
+
+interface Launcher {
+    @Inject
+    ExecOperations getExec()
+}
+
+def loaderPath = System.getProperty('downloadFiles.project')
+def game = Boolean.getBoolean('downloadFiles.game')
+
+allprojects { project ->
+    // The root project holds the TeaKit runner.
+    if (path != ':' && path != loaderPath) return
+
+    def download = tasks.register('downloadFiles') {
+        dependsOn tasks.matching { it.name == 'createMinecraftArtifacts' || (game && it.name == 'downloadAssets') }
+        doLast {
+            def failed = null
+            configurations.matching { it.canBeResolved }.toList().each { configuration ->
+                try {
+                    // Only published files: the mod's own jars aren't built yet.
+                    configuration.incoming.artifactView { componentFilter { it instanceof ModuleComponentIdentifier } }.files.files
+                } catch (Exception e) {
+                    // Keep going, so one bad dependency doesn't leave the rest undownloaded.
+                    e.printStackTrace()
+                    failed = failed ?: e
+                }
+            }
+            if (failed != null) throw new GradleException("Could not download the dependencies of $project.path", failed)
+        }
+    }
+
+    // Forge downloads assets in its launcher, right before Minecraft starts. The launcher runs here with
+    // `javac -version` in Minecraft's place, so it downloads the same files and exits.
+    pluginManager.withPlugin('net.minecraftforge.gradle') {
+        if (!game) return
+        afterEvaluate {
+            def run = tasks.named('runClient').get()
+            def exec = objects.newInstance(Launcher).exec
+            download.configure {
+                dependsOn run.metadata
+                doLast {
+                    exec.javaexec {
+                        if (run.javaLauncher.present) executable = run.javaLauncher.get().executablePath.asFile
+                        classpath = files(run.classpath.files.findAll { it.name.startsWith('slime-launcher-') })
+                        mainClass = 'net.minecraftforge.launcher.Main'
+                        args '--main', 'com.sun.tools.javac.Main', '--launcher-side', 'client',
+                            '--cache', run.cacheDir.get().asFile, '--metadata', run.metadata.singleFile, '--', '-version'
+                    }
+                }
+            }
+        }
+    }
+}

@@ -13,6 +13,9 @@ inputs:
   java:
     description: Build JVM version.
     required: true
+  refresh-metadata:
+    description: Look dependency versions up again. Use false when this job already downloaded them.
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -21,6 +24,7 @@ runs:
         java-version: ${{ inputs.java }}
 
     - name: Refresh cached dependency metadata
+      if: inputs.refresh-metadata == 'true'
       shell: bash
       run: |
         # Recheck snapshot catalogs without discarding jars or Minecraft preparation.

@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/actions/plan-mod-build/**'
       - '.github/actions/run-teakit/**'
+      - '.github/actions/download-files/**'
       - '.github/actions/comment-teakit/**'
       - '.github/workflows/mod-build.yml'
       - '.github/workflows/comment-teakit.yml'
@@ -14,6 +15,7 @@ on:
     paths:
       - '.github/actions/plan-mod-build/**'
       - '.github/actions/run-teakit/**'
+      - '.github/actions/download-files/**'
       - '.github/actions/comment-teakit/**'
       - '.github/workflows/mod-build.yml'
       - '.github/workflows/comment-teakit.yml'
@@ -36,3 +38,4 @@ jobs:
       - run: python3 -m unittest discover -s .github/actions/plan-mod-build -v
       - run: python3 -m unittest discover -s .github/actions/run-teakit -v
       - run: python3 -m unittest discover -s .github/actions/comment-teakit -v
+      - run: python3 -m unittest discover -s .github/actions/download-files -v
